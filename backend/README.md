@@ -170,7 +170,10 @@ using generated names, and only the relative path is stored in MySQL.
 ### Browse and retrieve ideas
 
 - `GET /api/ideas` — list ideas with student name, status, tags, attachment
-  path, and timestamps.
+  path, timestamps, like/comment counts, and the current student's like state.
+- `GET /api/ideas?q=<term>&category=<category>&status=<status>&sort=<sort>&page=<n>&per_page=<n>`
+  — search title, description, and tags with partial terms; combine optional
+  exact category/status filters; and sort/paginate results.
 - `GET /api/ideas/<idea_id>` — retrieve one idea with the same details.
 - `GET /api/ideas/mine` — list the logged-in student's submissions.
 - `GET /api/student/ideas` — alias for the student's submissions.
@@ -220,9 +223,12 @@ source. Public registration continues to create student accounts only.
 - `GET /api/admin/dashboard` — counts students, all ideas by status, likes,
   and comments.
 - `GET /api/admin/ideas` — list all submissions. Optional query parameters:
-  `q` searches title, description, category, student name, and email;
+  `q` searches title, description, and tags using partial matches;
   `status` accepts `Pending`, `Accepted`, or `Rejected`; `category` filters
-  by exact category; and `sort` accepts `popular`, `newest`, or `oldest`.
+  by exact category; `sort` accepts `most_liked` (default), `newest`, `oldest`,
+  or `most_commented`; `page` defaults to 1 and `per_page` defaults to 20
+  (maximum 100). Responses include `meta.pagination` with total results and
+  total pages.
 - `GET /api/admin/ideas/<idea_id>` — retrieve the full idea and student
   information.
 - `PATCH /api/admin/ideas/<idea_id>/status` — accept or reject a pending idea

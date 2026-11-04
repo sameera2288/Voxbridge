@@ -10,12 +10,14 @@ from werkzeug.utils import secure_filename
 try:
     from ..database import get_db
     from ..errors import ConflictError, DatabaseError, NotFoundError, ValidationError
+    from ..idea_listing import fetch_idea_page, parse_idea_list_params
     from ..utils import success_response
     from ..validation import parse_json_body, validate_string
     from .auth import login_required, student_required
 except ImportError:
     from database import get_db
     from errors import ConflictError, DatabaseError, NotFoundError, ValidationError
+    from idea_listing import fetch_idea_page, parse_idea_list_params
     from utils import success_response
     from validation import parse_json_body, validate_string
     from routes.auth import login_required, student_required
@@ -182,16 +184,9 @@ def _fetch_idea(cursor, idea_id, user_id, *, for_update=False):
 
 
 def _fetch_my_ideas(cursor, user_id):
-    cursor.execute(
-        IDEA_SELECT + " WHERE i.user_id = %s ORDER BY i.created_at DESC, i.idea_id DESC",
-        (user_id, user_id),
-    )
-    return [_serialize_idea(row) for row in cursor.fetchall()]
-
-
-def _fetch_all_ideas(cursor):
-    cursor.execute(IDEA_SELECT + " ORDER BY i.created_at DESC, i.idea_id DESC", (session["user_id"],))
-    return [_serialize_idea(row) for row in cursor.fetchall()]
+    params = parse_idea_list_params(owner_id=user_id)
+    rows, pagination = fetch_idea_page(cursor, params, user_id)
+    return [_serialize_idea(row) for row in rows], pagination
 
 
 def _check_owner_and_pending(row, user_id):
@@ -206,7 +201,14 @@ def _check_owner_and_pending(row, user_id):
 def list_ideas():
     cursor = get_db().cursor(dictionary=True)
     try:
-        return success_response(_fetch_all_ideas(cursor), message="Ideas retrieved successfully.")
+        params = parse_idea_list_params()
+        rows, pagination = fetch_idea_page(cursor, params, session["user_id"])
+        ideas = [_serialize_idea(row) for row in rows]
+        return success_response(
+            ideas,
+            message="Ideas retrieved successfully.",
+            meta={"pagination": pagination},
+        )
     finally:
         cursor.close()
 
@@ -216,8 +218,12 @@ def list_ideas():
 def list_my_ideas():
     cursor = get_db().cursor(dictionary=True)
     try:
-        ideas = _fetch_my_ideas(cursor, session["user_id"])
-        return success_response(ideas, message="Your ideas retrieved successfully.")
+        ideas, pagination = _fetch_my_ideas(cursor, session["user_id"])
+        return success_response(
+            ideas,
+            message="Your ideas retrieved successfully.",
+            meta={"pagination": pagination},
+        )
     finally:
         cursor.close()
 

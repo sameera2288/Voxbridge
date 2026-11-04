@@ -6,14 +6,14 @@ from flask import Blueprint, request, session
 try:
     from ..database import get_db
     from ..errors import ConflictError, DatabaseError, NotFoundError, ValidationError
+    from ..idea_listing import fetch_idea_page, parse_idea_list_params
     from ..utils import success_response
-    from ..validation import validate_string
     from .auth import admin_required
 except ImportError:
     from database import get_db
     from errors import ConflictError, DatabaseError, NotFoundError, ValidationError
+    from idea_listing import fetch_idea_page, parse_idea_list_params
     from utils import success_response
-    from validation import validate_string
     from routes.auth import admin_required
 
 bp = Blueprint("admin", __name__)
@@ -37,14 +37,6 @@ STATISTICS_QUERY = """
         (SELECT COUNT(*) FROM likes) AS total_likes,
         (SELECT COUNT(*) FROM comments) AS total_comments
 """
-ALLOWED_STATUSES = {"Pending", "Accepted", "Rejected"}
-SORTS = {
-    "popular": "like_count DESC, i.created_at DESC, i.idea_id DESC",
-    "newest": "i.created_at DESC, i.idea_id DESC",
-    "oldest": "i.created_at ASC, i.idea_id ASC",
-}
-
-
 def _format_timestamp(value):
     return value.isoformat() if hasattr(value, "isoformat") else value
 
@@ -104,45 +96,16 @@ def admin_dashboard():
 @bp.route("/ideas", methods=["GET"])
 @admin_required
 def admin_ideas():
-    status = request.args.get("status", "").strip()
-    category = request.args.get("category", "").strip()
-    search = request.args.get("q", "").strip()
-    sort = request.args.get("sort", "newest").strip().lower()
-
-    if status and status not in ALLOWED_STATUSES:
-        raise ValidationError("Status must be Pending, Accepted, or Rejected.")
-    if category:
-        category = validate_string(category, "Category", max_length=50)
-    if search and len(search) > 100:
-        raise ValidationError("Search text must be no longer than 100 characters.")
-    if sort not in SORTS:
-        raise ValidationError("Sort must be popular, newest, or oldest.")
-
-    clauses = []
-    params = []
-    if status:
-        clauses.append("i.status = %s")
-        params.append(status)
-    if category:
-        clauses.append("i.category = %s")
-        params.append(category)
-    if search:
-        clauses.append(
-            "(i.title LIKE %s OR i.description LIKE %s OR i.category LIKE %s OR u.full_name LIKE %s OR u.email LIKE %s)"
-        )
-        term = f"%{search}%"
-        params.extend([term] * 5)
-
-    query = IDEA_SELECT
-    if clauses:
-        query += " WHERE " + " AND ".join(clauses)
-    query += " ORDER BY " + SORTS[sort]
-
+    params = parse_idea_list_params()
     cursor = get_db().cursor(dictionary=True)
     try:
-        cursor.execute(query, tuple(params))
-        ideas = [_serialize_idea(row) for row in cursor.fetchall()]
-        return success_response(ideas, message="Ideas retrieved successfully.")
+        rows, pagination = fetch_idea_page(cursor, params, session["user_id"])
+        ideas = [_serialize_idea(row) for row in rows]
+        return success_response(
+            ideas,
+            message="Ideas retrieved successfully.",
+            meta={"pagination": pagination},
+        )
     except mysql.connector.Error as error:
         raise DatabaseError("Could not retrieve ideas.") from error
     finally:

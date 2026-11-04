@@ -53,7 +53,33 @@ def idea_client(monkeypatch, tmp_path):
             sql = " ".join(query.lower().split())
             params = tuple(params or ())
 
-            if sql.startswith("select idea_id from ideas where idea_id = %s"):
+            if sql.startswith("select count(*) as total"):
+                selected = list(ideas.values())
+                p = iter(params)
+                if "i.user_id = %s" in sql:
+                    owner_id = next(p)
+                    selected = [idea for idea in selected if idea["user_id"] == owner_id]
+                if "i.status = %s" in sql:
+                    status = next(p)
+                    selected = [idea for idea in selected if idea["status"] == status]
+                if "i.category = %s" in sql:
+                    category = next(p)
+                    selected = [idea for idea in selected if idea["category"] == category]
+                if "i.title like %s" in sql:
+                    needle = next(p).strip("%").lower()
+                    next(p)
+                    next(p)
+                    selected = [
+                        idea
+                        for idea in selected
+                        if needle
+                        in " ".join(
+                            [idea["title"], idea["description"], " ".join(idea["tags"])]
+                        ).lower()
+                    ]
+                self._rows = [{"total": len(selected)}]
+                return
+            elif sql.startswith("select idea_id from ideas where idea_id = %s"):
                 self._rows = [{"idea_id": params[0]}] if params[0] in ideas else []
                 return
             elif sql.startswith("select comment_id, idea_id, user_id from comments"):
@@ -114,7 +140,47 @@ def idea_client(monkeypatch, tmp_path):
                 self.rowcount = 1
                 self._rows = []
                 return
-            if sql.startswith("select") and "where i.idea_id = %s" in sql:
+            if (
+                sql.startswith("select i.idea_id")
+                and " as liked_by_current_user" in sql
+                and " limit %s offset %s" in sql
+            ):
+                selected = list(ideas.values())
+                p = iter(params[1:])
+                if "i.user_id = %s" in sql:
+                    owner_id = next(p)
+                    selected = [idea for idea in selected if idea["user_id"] == owner_id]
+                if "i.status = %s" in sql:
+                    status = next(p)
+                    selected = [idea for idea in selected if idea["status"] == status]
+                if "i.category = %s" in sql:
+                    category = next(p)
+                    selected = [idea for idea in selected if idea["category"] == category]
+                if "i.title like %s" in sql:
+                    needle = next(p).strip("%").lower()
+                    next(p)
+                    next(p)
+                    selected = [
+                        idea
+                        for idea in selected
+                        if needle
+                        in " ".join(
+                            [idea["title"], idea["description"], " ".join(idea["tags"])]
+                        ).lower()
+                    ]
+                if "order by like_count desc" in sql:
+                    selected.sort(key=lambda i: (len([x for x in likes if x[1] == i["idea_id"]]), i["created_at"], i["idea_id"]), reverse=True)
+                elif "order by comment_count desc" in sql:
+                    selected.sort(key=lambda i: (sum(c["idea_id"] == i["idea_id"] for c in comments.values()), i["created_at"], i["idea_id"]), reverse=True)
+                elif "order by i.created_at asc" in sql:
+                    selected.sort(key=lambda i: (i["created_at"], -i["idea_id"]))
+                else:
+                    selected.sort(key=lambda i: (i["created_at"], i["idea_id"]), reverse=True)
+                limit = params[-2]
+                offset = params[-1]
+                selected = selected[offset:offset + limit]
+                self._rows = [row_for(idea) for idea in selected]
+            elif sql.startswith("select") and "where i.idea_id = %s" in sql:
                 idea = ideas.get(params[1])
                 self._rows = [row_for(idea)] if idea else []
             elif sql.startswith("select") and "where i.user_id = %s" in sql:
@@ -209,6 +275,9 @@ def idea_client(monkeypatch, tmp_path):
     monkeypatch.setattr(ideas_module, "get_db", lambda: fake_connection)
     app = create_app()
     app.config.update(TESTING=True, UPLOAD_FOLDER=str(tmp_path))
+    app.extensions["test_ideas"] = ideas
+    app.extensions["test_likes"] = likes
+    app.extensions["test_comments"] = comments
 
     with app.test_client() as client:
         yield client, ideas
@@ -263,6 +332,7 @@ def test_students_can_submit_browse_and_get_idea_details(idea_client):
     mine = client.get("/api/ideas/mine")
     details = client.get(f"/api/ideas/{idea['idea_id']}")
     assert len(feed.json["data"]) == 1
+    assert feed.json["meta"]["pagination"]["total"] == 1
     assert len(mine.json["data"]) == 1
     assert details.json["data"]["idea"]["idea_id"] == idea["idea_id"]
 
@@ -467,3 +537,79 @@ def test_all_comment_operations_require_authentication(idea_client):
     assert client.post("/api/ideas/1/comments", json={"comment_text": "Hello."}).status_code == 401
     assert client.patch("/api/comments/1", json={"comment_text": "Edited."}).status_code == 401
     assert client.delete("/api/comments/1").status_code == 401
+
+
+def test_student_search_combines_partial_terms_and_filters(idea_client):
+    client, ideas = idea_client
+    authenticate(client)
+    first = client.post("/api/ideas", json=submit_payload()).json["data"]["idea"]
+    second = client.post(
+        "/api/ideas",
+        json=submit_payload(
+            title="Solar art installation",
+            description="A creative campus sculpture.",
+            category="Sustainability",
+            tags=["sunlight"],
+        ),
+    ).json["data"]["idea"]
+    ideas[first["idea_id"]]["category"] = "Sustainability"
+    ideas[second["idea_id"]]["status"] = "Accepted"
+
+    response = client.get(
+        "/api/ideas?q=reen&category=Sustainability&status=Pending&sort=newest&page=1&per_page=5"
+    )
+
+    assert response.status_code == 200
+    assert [item["idea_id"] for item in response.json["data"]] == [first["idea_id"]]
+    assert response.json["meta"]["pagination"] == {
+        "page": 1,
+        "per_page": 5,
+        "total": 1,
+        "total_pages": 1,
+    }
+
+
+def test_student_sorting_uses_actual_like_and_comment_counts(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+    created = [
+        client.post("/api/ideas", json=submit_payload(title=f"Campus idea {index}")).json["data"]["idea"]
+        for index in range(3)
+    ]
+    likes = client.application.extensions["test_likes"]
+    comments = client.application.extensions["test_comments"]
+    ideas = client.application.extensions["test_ideas"]
+    likes.update({(2, created[0]["idea_id"]), (3, created[0]["idea_id"]), (2, created[1]["idea_id"])})
+    comments[1] = {"idea_id": created[2]["idea_id"]}
+    comments[2] = {"idea_id": created[2]["idea_id"]}
+    comments[3] = {"idea_id": created[1]["idea_id"]}
+
+    popular = client.get("/api/ideas?sort=most_liked")
+    commented = client.get("/api/ideas?sort=most_commented")
+
+    assert [item["idea_id"] for item in popular.json["data"]] == [
+        created[0]["idea_id"],
+        created[1]["idea_id"],
+        created[2]["idea_id"],
+    ]
+    assert [item["idea_id"] for item in commented.json["data"]] == [
+        created[2]["idea_id"],
+        created[1]["idea_id"],
+        created[0]["idea_id"],
+    ]
+
+
+def test_student_pagination_and_listing_parameter_validation(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+    for index in range(3):
+        client.post("/api/ideas", json=submit_payload(title=f"Campus idea {index}"))
+
+    page = client.get("/api/ideas?page=2&per_page=2")
+    assert page.status_code == 200
+    assert len(page.json["data"]) == 1
+    assert page.json["meta"]["pagination"]["total"] == 3
+    assert page.json["meta"]["pagination"]["total_pages"] == 2
+    assert client.get("/api/ideas?sort=bad").status_code == 400
+    assert client.get("/api/ideas?page=zero").status_code == 400
+    assert client.get("/api/ideas?per_page=101").status_code == 400
