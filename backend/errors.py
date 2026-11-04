@@ -30,6 +30,11 @@ class ConflictError(APIError):
     error_code = "conflict"
 
 
+class UnauthorizedError(APIError):
+    status_code = 401
+    error_code = "unauthorized"
+
+
 class DatabaseError(APIError):
     status_code = 500
     error_code = "database_error"

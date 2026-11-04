@@ -3,9 +3,11 @@ from flask import Blueprint, request
 try:
     from ..utils import success_response
     from ..validation import parse_json_body, validate_string
+    from .auth import login_required
 except ImportError:
     from utils import success_response
     from validation import parse_json_body, validate_string
+    from routes.auth import login_required
 
 bp = Blueprint("ideas", __name__)
 
@@ -16,6 +18,7 @@ def list_ideas():
 
 
 @bp.route("/ideas", methods=["POST"])
+@login_required
 def create_idea():
     payload = parse_json_body(["title", "description", "category"])
     title = validate_string(payload["title"], "Title", min_length=3, max_length=150)
@@ -37,6 +40,7 @@ def get_idea(idea_id):
 
 
 @bp.route("/ideas/<int:idea_id>", methods=["PUT", "PATCH"])
+@login_required
 def update_idea(idea_id):
     payload = request.get_json(silent=True) or {}
     if not payload:
@@ -45,11 +49,13 @@ def update_idea(idea_id):
 
 
 @bp.route("/ideas/<int:idea_id>", methods=["DELETE"])
+@login_required
 def delete_idea(idea_id):
     return success_response({"idea_id": idea_id}, message="Idea deletion endpoint is ready for implementation.")
 
 
 @bp.route("/ideas/<int:idea_id>/like", methods=["POST"])
+@login_required
 def like_idea(idea_id):
     return success_response({"idea_id": idea_id}, message="Like endpoint is ready for implementation.")
 
@@ -60,6 +66,7 @@ def list_comments(idea_id):
 
 
 @bp.route("/ideas/<int:idea_id>/comments", methods=["POST"])
+@login_required
 def create_comment(idea_id):
     payload = parse_json_body(["comment_text"])
     text = validate_string(payload["comment_text"], "Comment", min_length=1, max_length=2000)
