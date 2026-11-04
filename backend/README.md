@@ -140,3 +140,50 @@ If no valid session exists, the backend responds with:
 - Registration is restricted to the public student role only.
 - Admin role assignment is not allowed through the public registration endpoint.
 - The backend never logs raw passwords or authentication tokens.
+
+## Idea API
+
+All idea endpoints require a logged-in student session cookie. The API gets
+the student ID from that session; clients must not send an owner ID.
+
+### Submit an idea
+
+`POST /api/ideas`
+
+Send JSON when there is no attachment:
+
+```json
+{
+  "title": "Campus garden",
+  "description": "Create a shared garden for students on campus.",
+  "category": "Campus Life",
+  "tags": ["green", "community"]
+}
+```
+
+For an attachment, send `multipart/form-data` with the same fields (tags may
+be a comma-separated string) and one file field named `attachment` or `image`.
+Allowed file extensions are PNG, JPEG, GIF, WebP, PDF, DOC/DOCX, and PPT/PPTX;
+the maximum request size is 10 MB. Files are stored under `backend/uploads/`
+using generated names, and only the relative path is stored in MySQL.
+
+### Browse and retrieve ideas
+
+- `GET /api/ideas` — list ideas with student name, status, tags, attachment
+  path, and timestamps.
+- `GET /api/ideas/<idea_id>` — retrieve one idea with the same details.
+- `GET /api/ideas/mine` — list the logged-in student's submissions.
+- `GET /api/student/ideas` — alias for the student's submissions.
+
+### Edit and delete
+
+- `PATCH /api/ideas/<idea_id>` — update one or more of `title`,
+  `description`, `category`, or `tags`; a new attachment can also be uploaded.
+- `PUT /api/ideas/<idea_id>` — replace the title, description, and category;
+  tags may also be supplied.
+- `DELETE /api/ideas/<idea_id>` — delete the student's own idea.
+
+Only the owner may edit or delete an idea, and only while its status is
+`Pending`. Attempts to modify another student's idea return 404; attempts to
+modify a reviewed idea return 409. Invalid input returns a 400 JSON error,
+and unauthenticated requests return 401.

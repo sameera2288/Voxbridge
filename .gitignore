@@ -16,6 +16,7 @@ dist-ssr
 .nitro
 *.local
 backend/.env
+backend/uploads/
 
 # Wrangler / Cloudflare
 .wrangler/

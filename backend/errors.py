@@ -35,6 +35,11 @@ class UnauthorizedError(APIError):
     error_code = "unauthorized"
 
 
+class ForbiddenError(APIError):
+    status_code = 403
+    error_code = "forbidden"
+
+
 class DatabaseError(APIError):
     status_code = 500
     error_code = "database_error"
@@ -63,6 +68,10 @@ def register_error_handlers(app):
     @app.errorhandler(405)
     def handle_method_not_allowed(error):
         return jsonify({"status": "error", "message": "Method not allowed", "error_code": "method_not_allowed"}), 405
+
+    @app.errorhandler(413)
+    def handle_request_too_large(error):
+        return jsonify({"status": "error", "message": "Request is too large.", "error_code": "request_too_large"}), 413
 
     @app.errorhandler(500)
     def handle_internal_error(error):

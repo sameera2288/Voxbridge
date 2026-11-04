@@ -5,12 +5,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 try:
     from ..database import get_db
-    from ..errors import ConflictError, UnauthorizedError, ValidationError
+    from ..errors import ConflictError, ForbiddenError, UnauthorizedError, ValidationError
     from ..utils import success_response
     from ..validation import parse_json_body, validate_email, validate_password, validate_string
 except ImportError:
     from database import get_db
-    from errors import ConflictError, UnauthorizedError, ValidationError
+    from errors import ConflictError, ForbiddenError, UnauthorizedError, ValidationError
     from utils import success_response
     from validation import parse_json_body, validate_email, validate_password, validate_string
 
@@ -22,6 +22,17 @@ def login_required(view_func):
     def wrapper(*args, **kwargs):
         if not session.get("user_id"):
             raise UnauthorizedError("Authentication required.")
+        return view_func(*args, **kwargs)
+
+    return wrapper
+
+
+def student_required(view_func):
+    @wraps(view_func)
+    @login_required
+    def wrapper(*args, **kwargs):
+        if session.get("role") != "student":
+            raise ForbiddenError("This endpoint is available to students only.")
         return view_func(*args, **kwargs)
 
     return wrapper
