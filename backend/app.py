@@ -4,7 +4,7 @@ import mysql.connector
 try:
     from .config import Config
     from .database import close_db, get_db_connection
-    from .errors import register_error_handlers
+    from .errors import ForbiddenError, register_error_handlers
     from .routes.admin import bp as admin_bp
     from .routes.auth import bp as auth_bp
     from .routes.ideas import bp as ideas_bp
@@ -12,7 +12,7 @@ try:
 except ImportError:
     from config import Config
     from database import close_db, get_db_connection
-    from errors import register_error_handlers
+    from errors import ForbiddenError, register_error_handlers
     from routes.admin import bp as admin_bp
     from routes.auth import bp as auth_bp
     from routes.ideas import bp as ideas_bp
@@ -22,7 +22,23 @@ except ImportError:
 def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
+    secret_key = app.config.get("SECRET_KEY")
+    if (
+        not isinstance(secret_key, str)
+        or len(secret_key) < 32
+        or secret_key in {"ideahub-dev-secret", "change-this-secret-key-in-production"}
+    ):
+        raise RuntimeError("Set SECRET_KEY to a random value of at least 32 characters.")
     app.config["JSON_SORT_KEYS"] = False
+
+    @app.before_request
+    def validate_request_origin():
+        if (
+            request.path.startswith("/api/")
+            and request.method in {"POST", "PUT", "PATCH", "DELETE"}
+            and request.headers.get("Origin") not in app.config["FRONTEND_ORIGINS"]
+        ):
+            raise ForbiddenError("Requests from this origin are not allowed.")
 
     @app.after_request
     def add_cors_headers(response):
@@ -75,4 +91,4 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    app.run(host="127.0.0.1", port=5000, debug=app.config["DEBUG"])

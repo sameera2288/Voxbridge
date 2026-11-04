@@ -8,6 +8,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import routes.auth as auth_module
+import app as app_module
 from app import create_app
 
 
@@ -152,6 +153,7 @@ def test_login_success_and_logout(client):
 
     with client.session_transaction() as session:
         assert session.get("user_id") is not None
+        assert session.permanent
 
     logout_response = client.post("/api/auth/logout")
     assert logout_response.status_code == 200
@@ -167,3 +169,33 @@ def test_unauthorized_access_requires_login(client):
     assert response.status_code == 401
     assert response.json["error_code"] == "unauthorized"
     assert response.json["message"] == "Authentication required."
+
+
+def test_registration_rejects_duplicate_origin(client):
+    response = client.post(
+        "/api/auth/register",
+        headers={"Origin": "https://untrusted.example"},
+        json={
+            "full_name": "Alice Student",
+            "email": "alice@example.com",
+            "password": "StrongPass123",
+            "confirm_password": "StrongPass123",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json["error_code"] == "forbidden"
+
+
+def test_json_api_rejects_non_object_bodies(client):
+    response = client.post("/api/auth/login", json=["alice@example.com", "StrongPass123"])
+
+    assert response.status_code == 400
+    assert response.json["message"] == "Request body must be a JSON object."
+
+
+def test_app_refuses_missing_or_weak_session_secret(monkeypatch):
+    for key in ("short", "change-this-secret-key-in-production", None):
+        monkeypatch.setattr(app_module.Config, "SECRET_KEY", key)
+        with pytest.raises(RuntimeError, match="SECRET_KEY"):
+            app_module.create_app()

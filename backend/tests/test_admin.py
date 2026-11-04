@@ -2,6 +2,7 @@ import json
 import sys
 from pathlib import Path
 
+import mysql.connector
 import pytest
 from flask import session
 
@@ -250,6 +251,22 @@ def test_admin_routes_require_database_admin_role(admin_client):
 
     authenticate(client, user_id=1, role="student")
     assert client.get("/api/admin/dashboard").status_code == 200
+
+
+def test_admin_authorization_reports_database_errors_cleanly(admin_client, monkeypatch):
+    client, _, _ = admin_client
+    authenticate(client, user_id=1, role="admin")
+
+    class BrokenConnection:
+        def cursor(self, dictionary=False):
+            raise mysql.connector.Error("database unavailable")
+
+    monkeypatch.setattr(auth_module, "get_db", lambda: BrokenConnection())
+    response = client.get("/api/admin/dashboard")
+
+    assert response.status_code == 500
+    assert response.json["error_code"] == "database_error"
+    assert "database unavailable" not in response.json["message"]
 
 
 def test_dashboard_returns_all_required_statistics(admin_client):

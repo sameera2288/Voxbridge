@@ -6,12 +6,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 try:
     from ..database import get_db
-    from ..errors import ConflictError, ForbiddenError, UnauthorizedError, ValidationError
+    from ..errors import ConflictError, DatabaseError, ForbiddenError, UnauthorizedError, ValidationError
     from ..utils import success_response
     from ..validation import parse_json_body, validate_email, validate_password, validate_string
 except ImportError:
     from database import get_db
-    from errors import ConflictError, ForbiddenError, UnauthorizedError, ValidationError
+    from errors import ConflictError, DatabaseError, ForbiddenError, UnauthorizedError, ValidationError
     from utils import success_response
     from validation import parse_json_body, validate_email, validate_password, validate_string
 
@@ -43,14 +43,16 @@ def admin_required(view_func):
     @wraps(view_func)
     @login_required
     def wrapper(*args, **kwargs):
-        cursor = get_db().cursor(dictionary=True)
+        cursor = None
         try:
+            cursor = get_db().cursor(dictionary=True)
             cursor.execute("SELECT role FROM users WHERE user_id = %s", (session["user_id"],))
             user = cursor.fetchone()
         except mysql.connector.Error as error:
             raise DatabaseError("Could not verify administrator access.") from error
         finally:
-            cursor.close()
+            if cursor is not None:
+                cursor.close()
 
         if user is None:
             session.clear()
@@ -124,6 +126,12 @@ def register_user():
             "INSERT INTO users (full_name, email, password_hash, role) VALUES (%s, %s, %s, %s)",
             (full_name, email, password_hash, "student"),
         )
+    except mysql.connector.IntegrityError as error:
+        if error.errno == 1062:
+            raise ConflictError("An account with this email already exists.") from error
+        raise DatabaseError("Could not register the account.") from error
+    except mysql.connector.Error as error:
+        raise DatabaseError("Could not register the account.") from error
     finally:
         cursor.close()
 
@@ -152,6 +160,7 @@ def login_user():
     session["user_id"] = user["user_id"]
     session["role"] = user["role"]
     session["user_email"] = user["email"]
+    session.permanent = True
 
     return success_response(
         {"user": _user_to_public_dict(user)},

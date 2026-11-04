@@ -15,12 +15,18 @@ Open PowerShell in the project root and run these steps. The existing
    notepad backend\.env
    ```
 
-   Enter your MySQL password in `MYSQL_PASSWORD` and a secure `SECRET_KEY` in
-   Notepad, then save and close it. Do not share or commit `backend\.env`.
+   Enter your MySQL password in `MYSQL_PASSWORD` and generate a random
+   `SECRET_KEY` of at least 32 characters, then save and close it. Do not share
+   or commit `backend\.env`. `SESSION_COOKIE_SECURE=false` is for local HTTP
+   development only; set it to `true` behind HTTPS in deployment.
 
-2. Create the database using MySQL Workbench: open
-   `backend\sql\create_database.sql` and execute it. This script creates only
-   the `ideahub` database, not tables.
+The browser frontend must be served from an origin listed in
+`FRONTEND_ORIGINS`. State-changing API calls require that allowed `Origin`.
+
+2. In MySQL Workbench, open and execute `backend\sql\create_database.sql` to
+   create the database, then open and execute
+   `backend\sql\ideahub_schema.sql` to create its tables. The schema uses
+   `CREATE TABLE IF NOT EXISTS` and does not drop existing tables or data.
 
 3. Install the backend dependencies into the existing virtual environment:
 
@@ -140,6 +146,7 @@ If no valid session exists, the backend responds with:
 - Registration is restricted to the public student role only.
 - Admin role assignment is not allowed through the public registration endpoint.
 - The backend never logs raw passwords or authentication tokens.
+- The backend refuses to start without a sufficiently long `SECRET_KEY`.
 
 ## Idea API
 

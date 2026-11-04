@@ -15,6 +15,8 @@ def parse_json_body(required_fields=None):
     payload = request.get_json(silent=True)
     if payload is None:
         raise ValidationError("Request body must be valid JSON.")
+    if not isinstance(payload, dict):
+        raise ValidationError("Request body must be a JSON object.")
     if required_fields:
         missing = [field for field in required_fields if field not in payload or payload[field] in (None, "")]
         if missing:
