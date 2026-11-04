@@ -1,5 +1,6 @@
 from functools import wraps
 
+import mysql.connector
 from flask import Blueprint, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -33,6 +34,29 @@ def student_required(view_func):
     def wrapper(*args, **kwargs):
         if session.get("role") != "student":
             raise ForbiddenError("This endpoint is available to students only.")
+        return view_func(*args, **kwargs)
+
+    return wrapper
+
+
+def admin_required(view_func):
+    @wraps(view_func)
+    @login_required
+    def wrapper(*args, **kwargs):
+        cursor = get_db().cursor(dictionary=True)
+        try:
+            cursor.execute("SELECT role FROM users WHERE user_id = %s", (session["user_id"],))
+            user = cursor.fetchone()
+        except mysql.connector.Error as error:
+            raise DatabaseError("Could not verify administrator access.") from error
+        finally:
+            cursor.close()
+
+        if user is None:
+            session.clear()
+            raise UnauthorizedError("Authentication required.")
+        if user["role"] != "admin":
+            raise ForbiddenError("Administrator access is required.")
         return view_func(*args, **kwargs)
 
     return wrapper

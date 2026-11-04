@@ -210,3 +210,24 @@ The database's unique `(user_id, idea_id)` constraint prevents duplicate
 likes, while transactions and idempotent insert/delete operations keep repeat
 requests safe. Comment edit and delete operations verify ownership using the
 authenticated session.
+
+## Admin API
+
+Admin endpoints re-check the caller's role from the `users` table on every
+request; the role value in a client session is not used as the authorization
+source. Public registration continues to create student accounts only.
+
+- `GET /api/admin/dashboard` — counts students, all ideas by status, likes,
+  and comments.
+- `GET /api/admin/ideas` — list all submissions. Optional query parameters:
+  `q` searches title, description, category, student name, and email;
+  `status` accepts `Pending`, `Accepted`, or `Rejected`; `category` filters
+  by exact category; and `sort` accepts `popular`, `newest`, or `oldest`.
+- `GET /api/admin/ideas/<idea_id>` — retrieve the full idea and student
+  information.
+- `PATCH /api/admin/ideas/<idea_id>/status` — accept or reject a pending idea
+  with JSON `{"status": "Accepted"}` or `{"status": "Rejected"}`. Reviewed
+  ideas cannot be reviewed again.
+- `GET /api/admin/students` and `GET /api/admin/students/<user_id>` — view
+  student names, email addresses, and registration dates. Password hashes
+  are never returned, and these endpoints do not edit student accounts.
