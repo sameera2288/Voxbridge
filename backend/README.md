@@ -187,3 +187,26 @@ Only the owner may edit or delete an idea, and only while its status is
 `Pending`. Attempts to modify another student's idea return 404; attempts to
 modify a reviewed idea return 409. Invalid input returns a 400 JSON error,
 and unauthenticated requests return 401.
+
+## Likes and comments API
+
+These endpoints require an authenticated student session.
+
+- `POST /api/ideas/<idea_id>/like` — like an available idea. Repeating the
+  request is safe and does not add another like.
+- `DELETE /api/ideas/<idea_id>/like` — remove the current student's like;
+  repeating this request is also safe.
+- Idea feed and detail responses include `like_count`,
+  `comment_count`, and `liked_by_current_user`.
+- `GET /api/ideas/<idea_id>/comments` — list comments in creation order with
+  each author's name and the created/updated timestamps.
+- `POST /api/ideas/<idea_id>/comments` — create a comment with JSON
+  `{"comment_text": "Your comment"}`. Text must contain 1–2000 characters.
+- `PATCH /api/comments/<comment_id>` (or `PUT`) — edit your own comment with
+  the same JSON field.
+- `DELETE /api/comments/<comment_id>` — delete your own comment.
+
+The database's unique `(user_id, idea_id)` constraint prevents duplicate
+likes, while transactions and idempotent insert/delete operations keep repeat
+requests safe. Comment edit and delete operations verify ownership using the
+authenticated session.

@@ -39,7 +39,13 @@ EDITABLE_FIELDS = {"title", "description", "category", "tags"}
 IDEA_SELECT = """
     SELECT i.idea_id, i.user_id, i.title, i.description, i.category, i.tags,
            i.attachment_path, i.status, i.created_at, i.updated_at,
-           u.full_name AS student_name
+           u.full_name AS student_name,
+           (SELECT COUNT(*) FROM likes AS l WHERE l.idea_id = i.idea_id) AS like_count,
+           (SELECT COUNT(*) FROM comments AS c WHERE c.idea_id = i.idea_id) AS comment_count,
+           EXISTS(
+               SELECT 1 FROM likes AS mine
+               WHERE mine.idea_id = i.idea_id AND mine.user_id = %s
+           ) AS liked_by_current_user
     FROM ideas AS i
     JOIN users AS u ON u.user_id = i.user_id
 """
@@ -72,6 +78,9 @@ def _serialize_idea(row):
         "status": row["status"],
         "created_at": _format_timestamp(row["created_at"]),
         "updated_at": _format_timestamp(row["updated_at"]),
+        "like_count": row["like_count"],
+        "comment_count": row["comment_count"],
+        "liked_by_current_user": bool(row["liked_by_current_user"]),
         "student": {
             "user_id": row["user_id"],
             "full_name": row["student_name"],
@@ -163,11 +172,11 @@ def _remove_saved_file(path):
             logger.exception("Could not remove an uncommitted idea attachment.")
 
 
-def _fetch_idea(cursor, idea_id, *, for_update=False):
+def _fetch_idea(cursor, idea_id, user_id, *, for_update=False):
     suffix = " FOR UPDATE" if for_update else ""
     cursor.execute(
         IDEA_SELECT + " WHERE i.idea_id = %s" + suffix,
-        (idea_id,),
+        (user_id, idea_id),
     )
     return cursor.fetchone()
 
@@ -175,13 +184,13 @@ def _fetch_idea(cursor, idea_id, *, for_update=False):
 def _fetch_my_ideas(cursor, user_id):
     cursor.execute(
         IDEA_SELECT + " WHERE i.user_id = %s ORDER BY i.created_at DESC, i.idea_id DESC",
-        (user_id,),
+        (user_id, user_id),
     )
     return [_serialize_idea(row) for row in cursor.fetchall()]
 
 
 def _fetch_all_ideas(cursor):
-    cursor.execute(IDEA_SELECT + " ORDER BY i.created_at DESC, i.idea_id DESC")
+    cursor.execute(IDEA_SELECT + " ORDER BY i.created_at DESC, i.idea_id DESC", (session["user_id"],))
     return [_serialize_idea(row) for row in cursor.fetchall()]
 
 
@@ -240,7 +249,7 @@ def create_idea():
                 attachment_path,
             ),
         )
-        idea = _fetch_idea(cursor, cursor.lastrowid)
+        idea = _fetch_idea(cursor, cursor.lastrowid, session["user_id"])
         if idea is None:
             raise DatabaseError("The submitted idea could not be retrieved.")
         connection.commit()
@@ -264,7 +273,7 @@ def create_idea():
 def get_idea(idea_id):
     cursor = get_db().cursor(dictionary=True)
     try:
-        idea = _fetch_idea(cursor, idea_id)
+        idea = _fetch_idea(cursor, idea_id, session["user_id"])
         if idea is None:
             raise NotFoundError("Idea not found.")
         return success_response({"idea": _serialize_idea(idea)}, message="Idea retrieved successfully.")
@@ -285,7 +294,7 @@ def update_idea(idea_id):
     committed = False
     try:
         connection.start_transaction()
-        existing = _fetch_idea(cursor, idea_id, for_update=True)
+        existing = _fetch_idea(cursor, idea_id, session["user_id"], for_update=True)
         _check_owner_and_pending(existing, session["user_id"])
         attachment_path, saved_file = _save_attachment()
 
@@ -300,7 +309,7 @@ def update_idea(idea_id):
             f"UPDATE ideas SET {set_clause} WHERE idea_id = %s",
             (*updates.values(), idea_id),
         )
-        idea = _fetch_idea(cursor, idea_id)
+        idea = _fetch_idea(cursor, idea_id, session["user_id"])
         connection.commit()
         committed = True
         return success_response({"idea": _serialize_idea(idea)}, message="Idea updated successfully.")
@@ -320,7 +329,7 @@ def delete_idea(idea_id):
     cursor = connection.cursor(dictionary=True)
     try:
         connection.start_transaction()
-        existing = _fetch_idea(cursor, idea_id, for_update=True)
+        existing = _fetch_idea(cursor, idea_id, session["user_id"], for_update=True)
         _check_owner_and_pending(existing, session["user_id"])
         cursor.execute(
             "DELETE FROM ideas WHERE idea_id = %s AND user_id = %s AND status = 'Pending'",
@@ -339,22 +348,237 @@ def delete_idea(idea_id):
 
 
 @bp.route("/ideas/<int:idea_id>/like", methods=["POST"])
-@login_required
+@student_required
 def like_idea(idea_id):
-    return success_response({"idea_id": idea_id}, message="Like endpoint is ready for implementation.")
+    connection = get_db()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        connection.start_transaction()
+        cursor.execute("SELECT idea_id FROM ideas WHERE idea_id = %s FOR UPDATE", (idea_id,))
+        if cursor.fetchone() is None:
+            raise NotFoundError("Idea not found.")
+        cursor.execute(
+            "INSERT IGNORE INTO likes (user_id, idea_id) VALUES (%s, %s)",
+            (session["user_id"], idea_id),
+        )
+        cursor.execute(
+            "SELECT COUNT(*) AS like_count FROM likes WHERE idea_id = %s",
+            (idea_id,),
+        )
+        like_count = cursor.fetchone()["like_count"]
+        connection.commit()
+        return success_response(
+            {"idea_id": idea_id, "like_count": like_count, "liked_by_current_user": True},
+            message="Idea liked successfully.",
+        )
+    except mysql.connector.Error as error:
+        raise DatabaseError("Could not like the idea. Please try again.") from error
+    finally:
+        cursor.close()
+        if connection.in_transaction:
+            connection.rollback()
+
+
+@bp.route("/ideas/<int:idea_id>/like", methods=["DELETE"])
+@student_required
+def unlike_idea(idea_id):
+    connection = get_db()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        connection.start_transaction()
+        cursor.execute("SELECT idea_id FROM ideas WHERE idea_id = %s FOR UPDATE", (idea_id,))
+        if cursor.fetchone() is None:
+            raise NotFoundError("Idea not found.")
+        cursor.execute(
+            "DELETE FROM likes WHERE user_id = %s AND idea_id = %s",
+            (session["user_id"], idea_id),
+        )
+        cursor.execute(
+            "SELECT COUNT(*) AS like_count FROM likes WHERE idea_id = %s",
+            (idea_id,),
+        )
+        like_count = cursor.fetchone()["like_count"]
+        connection.commit()
+        return success_response(
+            {"idea_id": idea_id, "like_count": like_count, "liked_by_current_user": False},
+            message="Idea unliked successfully.",
+        )
+    except mysql.connector.Error as error:
+        raise DatabaseError("Could not unlike the idea. Please try again.") from error
+    finally:
+        cursor.close()
+        if connection.in_transaction:
+            connection.rollback()
 
 
 @bp.route("/ideas/<int:idea_id>/comments", methods=["GET"])
+@student_required
 def list_comments(idea_id):
-    return success_response([], message="Comments listing endpoint is ready for implementation.")
+    cursor = get_db().cursor(dictionary=True)
+    try:
+        cursor.execute("SELECT idea_id FROM ideas WHERE idea_id = %s", (idea_id,))
+        if cursor.fetchone() is None:
+            raise NotFoundError("Idea not found.")
+        cursor.execute(
+            """
+            SELECT c.comment_id, c.idea_id, c.user_id, c.comment_text,
+                   c.created_at, c.updated_at, u.full_name AS author_name
+            FROM comments AS c
+            JOIN users AS u ON u.user_id = c.user_id
+            WHERE c.idea_id = %s
+            ORDER BY c.created_at ASC, c.comment_id ASC
+            """,
+            (idea_id,),
+        )
+        comments = [
+            {
+                "comment_id": row["comment_id"],
+                "idea_id": row["idea_id"],
+                "comment_text": row["comment_text"],
+                "created_at": _format_timestamp(row["created_at"]),
+                "updated_at": _format_timestamp(row["updated_at"]),
+                "author": {"user_id": row["user_id"], "full_name": row["author_name"]},
+            }
+            for row in cursor.fetchall()
+        ]
+        return success_response(
+            {"comments": comments, "comment_count": len(comments)},
+            message="Comments retrieved successfully.",
+        )
+    finally:
+        cursor.close()
 
 
 @bp.route("/ideas/<int:idea_id>/comments", methods=["POST"])
-@login_required
+@student_required
 def create_comment(idea_id):
     payload = parse_json_body(["comment_text"])
     text = validate_string(payload["comment_text"], "Comment", min_length=1, max_length=2000)
-    return success_response(
-        {"idea_id": idea_id, "comment_text": text},
-        message="Comment creation endpoint is ready for implementation.",
-    )
+    connection = get_db()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        connection.start_transaction()
+        cursor.execute("SELECT idea_id FROM ideas WHERE idea_id = %s FOR UPDATE", (idea_id,))
+        if cursor.fetchone() is None:
+            raise NotFoundError("Idea not found.")
+        cursor.execute(
+            "INSERT INTO comments (user_id, idea_id, comment_text) VALUES (%s, %s, %s)",
+            (session["user_id"], idea_id, text),
+        )
+        comment_id = cursor.lastrowid
+        cursor.execute(
+            """
+            SELECT c.comment_id, c.idea_id, c.user_id, c.comment_text,
+                   c.created_at, c.updated_at, u.full_name AS author_name
+            FROM comments AS c
+            JOIN users AS u ON u.user_id = c.user_id
+            WHERE c.comment_id = %s
+            """,
+            (comment_id,),
+        )
+        comment = cursor.fetchone()
+        connection.commit()
+        return success_response(
+            {
+                "comment": {
+                    "comment_id": comment["comment_id"],
+                    "idea_id": comment["idea_id"],
+                    "comment_text": comment["comment_text"],
+                    "created_at": _format_timestamp(comment["created_at"]),
+                    "updated_at": _format_timestamp(comment["updated_at"]),
+                    "author": {
+                        "user_id": comment["user_id"],
+                        "full_name": comment["author_name"],
+                    },
+                }
+            },
+            message="Comment posted successfully.",
+            status_code=201,
+        )
+    except mysql.connector.Error as error:
+        raise DatabaseError("Could not post the comment. Please try again.") from error
+    finally:
+        cursor.close()
+        if connection.in_transaction:
+            connection.rollback()
+
+
+@bp.route("/comments/<int:comment_id>", methods=["PUT", "PATCH"])
+@student_required
+def update_comment(comment_id):
+    payload = parse_json_body(["comment_text"])
+    text = validate_string(payload["comment_text"], "Comment", min_length=1, max_length=2000)
+    connection = get_db()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        connection.start_transaction()
+        cursor.execute(
+            "SELECT comment_id, idea_id, user_id FROM comments WHERE comment_id = %s FOR UPDATE",
+            (comment_id,),
+        )
+        comment = cursor.fetchone()
+        if comment is None or comment["user_id"] != session["user_id"]:
+            raise NotFoundError("Comment not found.")
+        cursor.execute(
+            "UPDATE comments SET comment_text = %s WHERE comment_id = %s",
+            (text, comment_id),
+        )
+        cursor.execute(
+            """
+            SELECT c.comment_id, c.idea_id, c.user_id, c.comment_text,
+                   c.created_at, c.updated_at, u.full_name AS author_name
+            FROM comments AS c
+            JOIN users AS u ON u.user_id = c.user_id
+            WHERE c.comment_id = %s
+            """,
+            (comment_id,),
+        )
+        updated = cursor.fetchone()
+        connection.commit()
+        return success_response(
+            {
+                "comment": {
+                    "comment_id": updated["comment_id"],
+                    "idea_id": updated["idea_id"],
+                    "comment_text": updated["comment_text"],
+                    "created_at": _format_timestamp(updated["created_at"]),
+                    "updated_at": _format_timestamp(updated["updated_at"]),
+                    "author": {
+                        "user_id": updated["user_id"],
+                        "full_name": updated["author_name"],
+                    },
+                }
+            },
+            message="Comment updated successfully.",
+        )
+    except mysql.connector.Error as error:
+        raise DatabaseError("Could not update the comment. Please try again.") from error
+    finally:
+        cursor.close()
+        if connection.in_transaction:
+            connection.rollback()
+
+
+@bp.route("/comments/<int:comment_id>", methods=["DELETE"])
+@student_required
+def delete_comment(comment_id):
+    connection = get_db()
+    cursor = connection.cursor(dictionary=True)
+    try:
+        connection.start_transaction()
+        cursor.execute(
+            "SELECT comment_id, user_id FROM comments WHERE comment_id = %s FOR UPDATE",
+            (comment_id,),
+        )
+        comment = cursor.fetchone()
+        if comment is None or comment["user_id"] != session["user_id"]:
+            raise NotFoundError("Comment not found.")
+        cursor.execute("DELETE FROM comments WHERE comment_id = %s", (comment_id,))
+        connection.commit()
+        return success_response({}, message="Comment deleted successfully.")
+    except mysql.connector.Error as error:
+        raise DatabaseError("Could not delete the comment. Please try again.") from error
+    finally:
+        cursor.close()
+        if connection.in_transaction:
+            connection.rollback()

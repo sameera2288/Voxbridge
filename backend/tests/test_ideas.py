@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from flask import session
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
@@ -20,13 +21,25 @@ def idea_client(monkeypatch, tmp_path):
         2: {"user_id": 2, "full_name": "Student Two"},
     }
     ideas = {}
+    likes = set()
+    comments = {}
     next_id = 1
+    next_comment_id = 1
 
     def row_for(idea):
         return {
             **idea,
             "tags": json.dumps(idea["tags"]),
             "student_name": users[idea["user_id"]]["full_name"],
+            "like_count": sum(1 for _, idea_id in likes if idea_id == idea["idea_id"]),
+            "comment_count": sum(1 for item in comments.values() if item["idea_id"] == idea["idea_id"]),
+            "liked_by_current_user": (session.get("user_id"), idea["idea_id"]) in likes,
+        }
+
+    def comment_row(comment):
+        return {
+            **comment,
+            "author_name": users[comment["user_id"]]["full_name"],
         }
 
     class FakeCursor:
@@ -36,18 +49,79 @@ def idea_client(monkeypatch, tmp_path):
             self._rows = []
 
         def execute(self, query, params=()):
-            nonlocal next_id
+            nonlocal next_id, next_comment_id
             sql = " ".join(query.lower().split())
             params = tuple(params or ())
 
+            if sql.startswith("select idea_id from ideas where idea_id = %s"):
+                self._rows = [{"idea_id": params[0]}] if params[0] in ideas else []
+                return
+            elif sql.startswith("select comment_id, idea_id, user_id from comments"):
+                comment = comments.get(params[0])
+                self._rows = [comment_row(comment)] if comment else []
+                return
+            elif sql.startswith("select comment_id, user_id from comments"):
+                comment = comments.get(params[0])
+                self._rows = [comment_row(comment)] if comment else []
+                return
+            elif "from comments as c" in sql and "where c.idea_id = %s" in sql:
+                self._rows = [
+                    comment_row(comment)
+                    for comment in sorted(comments.values(), key=lambda item: item["comment_id"])
+                    if comment["idea_id"] == params[0]
+                ]
+                return
+            elif "from comments as c" in sql and "where c.comment_id = %s" in sql:
+                comment = comments.get(params[0])
+                self._rows = [comment_row(comment)] if comment else []
+                return
+            elif sql.startswith("select count(*) as like_count from likes"):
+                self._rows = [{"like_count": sum(1 for _, idea_id in likes if idea_id == params[0])}]
+                return
+            elif sql.startswith("insert ignore into likes"):
+                likes.add((params[0], params[1]))
+                self.rowcount = 1
+                self._rows = []
+                return
+            elif sql.startswith("delete from likes"):
+                likes.discard((params[0], params[1]))
+                self.rowcount = 1
+                self._rows = []
+                return
+            elif sql.startswith("insert into comments"):
+                user_id, idea_id, comment_text = params
+                comment_id = next_comment_id
+                next_comment_id += 1
+                self.lastrowid = comment_id
+                comments[comment_id] = {
+                    "comment_id": comment_id,
+                    "idea_id": idea_id,
+                    "user_id": user_id,
+                    "comment_text": comment_text,
+                    "created_at": "2026-11-05T00:00:00",
+                    "updated_at": "2026-11-05T00:00:00",
+                }
+                self._rows = []
+                return
+            elif sql.startswith("update comments set"):
+                comment_text, comment_id = params
+                comments[comment_id]["comment_text"] = comment_text
+                self.rowcount = 1
+                self._rows = []
+                return
+            elif sql.startswith("delete from comments"):
+                comments.pop(params[0], None)
+                self.rowcount = 1
+                self._rows = []
+                return
             if sql.startswith("select") and "where i.idea_id = %s" in sql:
-                idea = ideas.get(params[0])
+                idea = ideas.get(params[1])
                 self._rows = [row_for(idea)] if idea else []
             elif sql.startswith("select") and "where i.user_id = %s" in sql:
                 self._rows = [
                     row_for(idea)
                     for idea in sorted(ideas.values(), key=lambda item: item["idea_id"], reverse=True)
-                    if idea["user_id"] == params[0]
+                    if idea["user_id"] == params[1]
                 ]
             elif sql.startswith("select"):
                 self._rows = [
@@ -91,7 +165,21 @@ def idea_client(monkeypatch, tmp_path):
                     self.rowcount = 0
                 self._rows = []
             else:
-                raise AssertionError(f"Unexpected SQL in test: {query}")
+                if not any(
+                    sql.startswith(prefix)
+                    for prefix in (
+                        "select idea_id from ideas",
+                        "select comment_id, idea_id, user_id from comments",
+                        "select comment_id, user_id from comments",
+                        "select count(*) as like_count from likes",
+                        "insert ignore into likes",
+                        "delete from likes",
+                        "insert into comments",
+                        "update comments set",
+                        "delete from comments",
+                    )
+                ):
+                    raise AssertionError(f"Unexpected SQL in test: {query}")
 
         def fetchone(self):
             return self._rows[0] if self._rows else None
@@ -264,3 +352,118 @@ def test_uploads_are_saved_under_generated_names(idea_client):
     path = response.json["data"]["idea"]["attachment_path"]
     assert path.startswith("uploads/")
     assert Path(client.application.config["UPLOAD_FOLDER"], Path(path).name).exists()
+
+
+def test_like_and_unlike_are_idempotent_and_counts_are_returned(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+    idea = client.post("/api/ideas", json=submit_payload()).json["data"]["idea"]
+    url = f"/api/ideas/{idea['idea_id']}/like"
+
+    first_like = client.post(url)
+    duplicate_like = client.post(url)
+    assert first_like.status_code == 200
+    assert duplicate_like.status_code == 200
+    assert first_like.json["data"]["like_count"] == 1
+    assert duplicate_like.json["data"]["like_count"] == 1
+    assert duplicate_like.json["data"]["liked_by_current_user"] is True
+
+    details = client.get(f"/api/ideas/{idea['idea_id']}")
+    assert details.json["data"]["idea"]["like_count"] == 1
+    assert details.json["data"]["idea"]["liked_by_current_user"] is True
+
+    first_unlike = client.delete(url)
+    duplicate_unlike = client.delete(url)
+    assert first_unlike.status_code == 200
+    assert duplicate_unlike.status_code == 200
+    assert duplicate_unlike.json["data"]["like_count"] == 0
+    assert duplicate_unlike.json["data"]["liked_by_current_user"] is False
+
+
+def test_likes_require_auth_and_reject_missing_ideas(idea_client):
+    client, _ = idea_client
+
+    assert client.post("/api/ideas/55/like").status_code == 401
+    authenticate(client)
+    response = client.post("/api/ideas/55/like")
+    assert response.status_code == 404
+    assert client.delete("/api/ideas/55/like").status_code == 404
+
+
+def test_comments_can_be_created_listed_edited_and_deleted_by_author(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+    idea = client.post("/api/ideas", json=submit_payload()).json["data"]["idea"]
+
+    created = client.post(
+        f"/api/ideas/{idea['idea_id']}/comments",
+        json={"comment_text": "This could help our campus."},
+    )
+    assert created.status_code == 201
+    comment = created.json["data"]["comment"]
+    assert comment["author"] == {"user_id": 1, "full_name": "Student One"}
+    assert comment["comment_text"] == "This could help our campus."
+
+    listing = client.get(f"/api/ideas/{idea['idea_id']}/comments")
+    assert listing.status_code == 200
+    assert listing.json["data"]["comment_count"] == 1
+    assert listing.json["data"]["comments"][0]["comment_id"] == comment["comment_id"]
+
+    updated = client.patch(
+        f"/api/comments/{comment['comment_id']}",
+        json={"comment_text": "Updated comment text."},
+    )
+    assert updated.status_code == 200
+    assert updated.json["data"]["comment"]["comment_text"] == "Updated comment text."
+    assert client.get(f"/api/ideas/{idea['idea_id']}").json["data"]["idea"]["comment_count"] == 1
+
+    deleted = client.delete(f"/api/comments/{comment['comment_id']}")
+    assert deleted.status_code == 200
+    assert client.get(f"/api/ideas/{idea['idea_id']}/comments").json["data"]["comment_count"] == 0
+
+
+def test_students_cannot_edit_or_delete_another_students_comment(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+    idea = client.post("/api/ideas", json=submit_payload()).json["data"]["idea"]
+    comment = client.post(
+        f"/api/ideas/{idea['idea_id']}/comments",
+        json={"comment_text": "Original comment."},
+    ).json["data"]["comment"]
+
+    authenticate(client, user_id=2)
+    edit = client.patch(
+        f"/api/comments/{comment['comment_id']}",
+        json={"comment_text": "Unauthorized edit."},
+    )
+    delete = client.delete(f"/api/comments/{comment['comment_id']}")
+
+    assert edit.status_code == 404
+    assert delete.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_status"),
+    [
+        ({}, 400),
+        ({"comment_text": "   "}, 400),
+        ({"comment_text": "x" * 2001}, 400),
+    ],
+)
+def test_comments_validate_content(payload, expected_status, idea_client):
+    client, _ = idea_client
+    authenticate(client)
+    idea = client.post("/api/ideas", json=submit_payload()).json["data"]["idea"]
+
+    response = client.post(f"/api/ideas/{idea['idea_id']}/comments", json=payload)
+
+    assert response.status_code == expected_status
+    assert response.json["status"] == "error"
+
+
+def test_all_comment_operations_require_authentication(idea_client):
+    client, _ = idea_client
+    assert client.get("/api/ideas/1/comments").status_code == 401
+    assert client.post("/api/ideas/1/comments", json={"comment_text": "Hello."}).status_code == 401
+    assert client.patch("/api/comments/1", json={"comment_text": "Edited."}).status_code == 401
+    assert client.delete("/api/comments/1").status_code == 401
