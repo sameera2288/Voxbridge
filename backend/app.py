@@ -1,47 +1,78 @@
-import os
-from pathlib import Path
-
+﻿from flask import Flask, jsonify, request
 import mysql.connector
-from dotenv import load_dotenv
-from flask import Flask, current_app, jsonify
 
-load_dotenv(Path(__file__).with_name(".env"))
+try:
+    from .config import Config
+    from .database import close_db, get_db_connection
+    from .errors import register_error_handlers
+    from .routes.admin import bp as admin_bp
+    from .routes.auth import bp as auth_bp
+    from .routes.ideas import bp as ideas_bp
+    from .routes.student import bp as student_bp
+except ImportError:
+    from config import Config
+    from database import close_db, get_db_connection
+    from errors import register_error_handlers
+    from routes.admin import bp as admin_bp
+    from routes.auth import bp as auth_bp
+    from routes.ideas import bp as ideas_bp
+    from routes.student import bp as student_bp
 
-app = Flask(__name__)
-app.config.from_mapping(
-    MYSQL_HOST=os.getenv("MYSQL_HOST", "127.0.0.1"),
-    MYSQL_PORT=int(os.getenv("MYSQL_PORT", "3306")),
-    MYSQL_USER=os.getenv("MYSQL_USER", "root"),
-    MYSQL_PASSWORD=os.getenv("MYSQL_PASSWORD", ""),
-    MYSQL_DATABASE=os.getenv("MYSQL_DATABASE", "ideahub"),
-)
+
+def create_app():
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    app.config["JSON_SORT_KEYS"] = False
+
+    @app.after_request
+    def add_cors_headers(response):
+        origin = request.headers.get("Origin")
+        if origin in app.config["FRONTEND_ORIGINS"]:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+        if request.method == "OPTIONS":
+            response.status_code = 204
+        return response
+
+    @app.teardown_appcontext
+    def close_db_context(_error):
+        close_db(_error)
+
+    register_error_handlers(app)
+
+    app.register_blueprint(auth_bp, url_prefix="/api/auth")
+    app.register_blueprint(student_bp, url_prefix="/api/student")
+    app.register_blueprint(ideas_bp, url_prefix="/api")
+    app.register_blueprint(admin_bp, url_prefix="/api/admin")
+
+    @app.get("/api/health")
+    def health():
+        return jsonify(status="ok", message="IDEAHUB backend is running")
+
+    @app.get("/api/db-health")
+    def db_health():
+        connection = None
+        try:
+            connection = get_db_connection()
+            return jsonify(status="ok", message="Database connection successful")
+        except mysql.connector.Error:
+            app.logger.exception("MySQL database health check failed")
+            return jsonify(status="error", message="Database connection failed"), 503
+        finally:
+            if connection is not None and connection.is_connected():
+                connection.close()
+
+    @app.route("/api", methods=["GET"])
+    def api_root():
+        return jsonify({"status": "ok", "message": "IDEAHUB API ready"})
+
+    return app
 
 
-@app.get("/api/health")
-def health():
-    return jsonify(status="ok", message="IDEAHUB backend is running")
-
-
-@app.get("/api/db-health")
-def db_health():
-    connection = None
-    try:
-        connection = mysql.connector.connect(
-            host=current_app.config["MYSQL_HOST"],
-            port=current_app.config["MYSQL_PORT"],
-            user=current_app.config["MYSQL_USER"],
-            password=current_app.config["MYSQL_PASSWORD"],
-            database=current_app.config["MYSQL_DATABASE"],
-            connection_timeout=5,
-        )
-        return jsonify(status="ok", message="Database connection successful")
-    except mysql.connector.Error:
-        current_app.logger.exception("MySQL database health check failed")
-        return jsonify(status="error", message="Database connection failed"), 503
-    finally:
-        if connection is not None and connection.is_connected():
-            connection.close()
+app = create_app()
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="127.0.0.1", port=5000, debug=True)
