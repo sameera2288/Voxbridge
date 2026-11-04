@@ -154,6 +154,18 @@ def update_idea_status(idea_id):
         if cursor.rowcount != 1:
             raise ConflictError("The idea changed and could not be reviewed. Please try again.")
 
+        cursor.execute(
+            """
+            INSERT INTO notifications (user_id, idea_id, notification_message)
+            VALUES (%s, %s, %s)
+            """,
+            (
+                existing["user_id"],
+                idea_id,
+                f'Your idea "{existing["title"]}" was {status.lower()}.',
+            ),
+        )
+
         updated = _get_idea(cursor, idea_id)
         connection.commit()
         return success_response(

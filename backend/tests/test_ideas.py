@@ -11,6 +11,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 import routes.ideas as ideas_module
+import routes.student as student_module
 from app import create_app
 
 
@@ -23,6 +24,32 @@ def idea_client(monkeypatch, tmp_path):
     ideas = {}
     likes = set()
     comments = {}
+    notifications = [
+        {
+            "notification_id": 1,
+            "user_id": 1,
+            "idea_id": 1,
+            "notification_message": "Your idea was accepted.",
+            "is_read": False,
+            "created_at": "2026-11-05T00:00:00",
+        },
+        {
+            "notification_id": 2,
+            "user_id": 2,
+            "idea_id": 2,
+            "notification_message": "A different student's update.",
+            "is_read": False,
+            "created_at": "2026-11-05T00:00:00",
+        },
+        {
+            "notification_id": 3,
+            "user_id": 1,
+            "idea_id": 3,
+            "notification_message": "An older notification.",
+            "is_read": True,
+            "created_at": "2026-11-04T00:00:00",
+        },
+    ]
     next_id = 1
     next_comment_id = 1
 
@@ -108,6 +135,34 @@ def idea_client(monkeypatch, tmp_path):
                 likes.add((params[0], params[1]))
                 self.rowcount = 1
                 self._rows = []
+                return
+            elif sql.startswith("select notification_id, idea_id, notification_message"):
+                self._rows = [
+                    item.copy()
+                    for item in notifications
+                    if item["user_id"] == params[0]
+                ]
+                self._rows.sort(key=lambda item: (item["created_at"], item["notification_id"]), reverse=True)
+                return
+            elif sql.startswith("update notifications set is_read"):
+                is_read, notification_id, user_id = params
+                matches = [
+                    item
+                    for item in notifications
+                    if item["notification_id"] == notification_id and item["user_id"] == user_id
+                ]
+                for item in matches:
+                    item["is_read"] = bool(is_read)
+                self.rowcount = int(bool(matches))
+                self._rows = []
+                return
+            elif sql.startswith("select notification_id from notifications"):
+                matches = [
+                    item
+                    for item in notifications
+                    if item["notification_id"] == params[0] and item["user_id"] == params[1]
+                ]
+                self._rows = [{"notification_id": item["notification_id"]} for item in matches]
                 return
             elif sql.startswith("delete from likes"):
                 likes.discard((params[0], params[1]))
@@ -243,6 +298,9 @@ def idea_client(monkeypatch, tmp_path):
                         "insert into comments",
                         "update comments set",
                         "delete from comments",
+                        "select notification_id, idea_id, notification_message",
+                        "update notifications set is_read",
+                        "select notification_id from notifications",
                     )
                 ):
                     raise AssertionError(f"Unexpected SQL in test: {query}")
@@ -273,11 +331,13 @@ def idea_client(monkeypatch, tmp_path):
 
     fake_connection = FakeConnection()
     monkeypatch.setattr(ideas_module, "get_db", lambda: fake_connection)
+    monkeypatch.setattr(student_module, "get_db", lambda: fake_connection)
     app = create_app()
     app.config.update(TESTING=True, UPLOAD_FOLDER=str(tmp_path))
     app.extensions["test_ideas"] = ideas
     app.extensions["test_likes"] = likes
     app.extensions["test_comments"] = comments
+    app.extensions["test_notifications"] = notifications
 
     with app.test_client() as client:
         yield client, ideas
@@ -613,3 +673,60 @@ def test_student_pagination_and_listing_parameter_validation(idea_client):
     assert client.get("/api/ideas?sort=bad").status_code == 400
     assert client.get("/api/ideas?page=zero").status_code == 400
     assert client.get("/api/ideas?per_page=101").status_code == 400
+
+
+def test_student_can_retrieve_notifications_and_unread_count(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+
+    response = client.get("/api/student/notifications")
+
+    assert response.status_code == 200
+    assert response.json["data"]["unread_count"] == 1
+    items = response.json["data"]["notifications"]
+    assert len(items) == 2
+    assert items[0]["message"] == "Your idea was accepted."
+    assert items[0]["created_at"] == "2026-11-05T00:00:00"
+    assert all(item["notification_id"] != 2 for item in items)
+
+
+def test_student_can_mark_notifications_read_and_unread(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+
+    marked_read = client.patch("/api/student/notifications/1", json={"is_read": True})
+    assert marked_read.status_code == 200
+    assert marked_read.json["data"]["is_read"] is True
+    assert client.get("/api/student/notifications").json["data"]["unread_count"] == 0
+
+    marked_unread = client.patch("/api/student/notifications/1", json={"is_read": False})
+    assert marked_unread.status_code == 200
+    assert marked_unread.json["data"]["is_read"] is False
+    assert client.get("/api/student/notifications").json["data"]["unread_count"] == 1
+
+
+def test_student_cannot_access_another_students_notifications(idea_client):
+    client, _ = idea_client
+    authenticate(client)
+
+    response = client.patch("/api/student/notifications/2", json={"is_read": True})
+
+    assert response.status_code == 404
+    assert all(
+        item["notification_id"] != 2
+        for item in client.get("/api/student/notifications").json["data"]["notifications"]
+    )
+
+
+def test_notification_read_status_requires_boolean_and_student_auth(idea_client):
+    client, _ = idea_client
+
+    assert client.get("/api/student/notifications").status_code == 401
+    assert client.patch("/api/student/notifications/1", json={"is_read": "true"}).status_code == 401
+
+    authenticate(client)
+    invalid = client.patch("/api/student/notifications/1", json={"is_read": "true"})
+    assert invalid.status_code == 400
+
+    authenticate(client, role="admin")
+    assert client.get("/api/student/notifications").status_code == 403

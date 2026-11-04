@@ -64,6 +64,7 @@ def admin_client(monkeypatch):
             "comment_count": 1,
         },
     }
+    notifications = []
 
     def idea_row(idea):
         student = users[idea["user_id"]]
@@ -166,6 +167,20 @@ def admin_client(monkeypatch):
                 else:
                     self.rowcount = 0
                 self._rows = []
+            elif sql.startswith("insert into notifications"):
+                user_id, idea_id, notification_message = params
+                notifications.append(
+                    {
+                        "notification_id": len(notifications) + 1,
+                        "user_id": user_id,
+                        "idea_id": idea_id,
+                        "notification_message": notification_message,
+                        "is_read": False,
+                        "created_at": "2026-11-05T00:00:00",
+                    }
+                )
+                self.rowcount = 1
+                self._rows = []
             elif "from users" in sql and "role = 'student'" in sql:
                 selected = [u for u in users.values() if u["role"] == "student"]
                 if "where user_id = %s" in sql:
@@ -212,6 +227,7 @@ def admin_client(monkeypatch):
     app = create_app()
     app.config["TESTING"] = True
     app.extensions["test_ideas"] = ideas
+    app.extensions["test_notifications"] = notifications
 
     with app.test_client() as client:
         yield client, users, ideas
@@ -292,9 +308,15 @@ def test_admin_can_review_pending_ideas_and_record_status(status, admin_client):
     assert response.json["data"]["idea"]["status"] == status
     assert ideas[10]["user_id"] == 2
     assert ideas[10]["updated_at"] == "2026-11-05T00:00:00"
+    notification = client.application.extensions["test_notifications"][0]
+    assert notification["user_id"] == 2
+    assert notification["idea_id"] == 10
+    assert notification["notification_message"] == f'Your idea "{ideas[10]["title"]}" was {status.lower()}.'
+    assert notification["is_read"] is False
 
     repeated = client.patch("/api/admin/ideas/10/status", json={"status": "Accepted"})
     assert repeated.status_code == 409
+    assert len(client.application.extensions["test_notifications"]) == 1
 
 
 def test_admin_review_validates_status_and_missing_ideas(admin_client):

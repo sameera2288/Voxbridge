@@ -214,6 +214,19 @@ likes, while transactions and idempotent insert/delete operations keep repeat
 requests safe. Comment edit and delete operations verify ownership using the
 authenticated session.
 
+## Student notifications
+
+- `GET /api/student/notifications` — returns the logged-in student's
+  notifications with message, idea ID, creation date, read status, and
+  `unread_count`.
+- `PATCH /api/student/notifications/<notification_id>` — mark a notification
+  read or unread with JSON `{"is_read": true}` or `{"is_read": false}`.
+
+Both endpoints require a student session. Notification ownership is applied
+in the database query, so students cannot view or update another student's
+notifications. Admin status changes insert the owner's notification in the
+same MySQL transaction as the idea status update.
+
 ## Admin API
 
 Admin endpoints re-check the caller's role from the `users` table on every
