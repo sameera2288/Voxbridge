@@ -92,6 +92,9 @@ def idea_client(monkeypatch, tmp_path):
                 if "i.category = %s" in sql:
                     category = next(p)
                     selected = [idea for idea in selected if idea["category"] == category]
+                if "json_contains(i.tags, json_quote(%s))" in sql:
+                    tag = next(p)
+                    selected = [idea for idea in selected if tag in idea["tags"]]
                 if "i.title like %s" in sql:
                     needle = next(p).strip("%").lower()
                     next(p)
@@ -211,6 +214,9 @@ def idea_client(monkeypatch, tmp_path):
                 if "i.category = %s" in sql:
                     category = next(p)
                     selected = [idea for idea in selected if idea["category"] == category]
+                if "json_contains(i.tags, json_quote(%s))" in sql:
+                    tag = next(p)
+                    selected = [idea for idea in selected if tag in idea["tags"]]
                 if "i.title like %s" in sql:
                     needle = next(p).strip("%").lower()
                     next(p)
@@ -616,7 +622,7 @@ def test_student_search_combines_partial_terms_and_filters(idea_client):
     ideas[second["idea_id"]]["status"] = "Accepted"
 
     response = client.get(
-        "/api/ideas?q=reen&category=Sustainability&status=Pending&sort=newest&page=1&per_page=5"
+        "/api/ideas?q=reen&category=Sustainability&tag=green&status=Pending&sort=newest&page=1&per_page=5"
     )
 
     assert response.status_code == 200
@@ -673,6 +679,7 @@ def test_student_pagination_and_listing_parameter_validation(idea_client):
     assert client.get("/api/ideas?sort=bad").status_code == 400
     assert client.get("/api/ideas?page=zero").status_code == 400
     assert client.get("/api/ideas?per_page=101").status_code == 400
+    assert client.get(f"/api/ideas?tag={'x' * 31}").status_code == 400
 
 
 def test_student_can_retrieve_notifications_and_unread_count(idea_client):

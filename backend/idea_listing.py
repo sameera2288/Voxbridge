@@ -46,6 +46,7 @@ MAX_PAGE_SIZE = 100
 def parse_idea_list_params(*, owner_id=None):
     status = request.args.get("status", "").strip()
     category = request.args.get("category", "").strip()
+    tag = request.args.get("tag", "").strip().lower()
     search = request.args.get("q", "").strip()
     sort = request.args.get("sort", "most_liked").strip().lower()
     page = _positive_int_arg("page", 1)
@@ -55,6 +56,8 @@ def parse_idea_list_params(*, owner_id=None):
         raise ValidationError("Status must be Pending, Accepted, or Rejected.")
     if category and len(category) > 50:
         raise ValidationError("Category must be no longer than 50 characters.")
+    if tag and len(tag) > 30:
+        raise ValidationError("Tag must be no longer than 30 characters.")
     if search and len(search) > 100:
         raise ValidationError("Search text must be no longer than 100 characters.")
     if sort not in SORT_ORDER:
@@ -75,6 +78,9 @@ def parse_idea_list_params(*, owner_id=None):
     if category:
         clauses.append("i.category = %s")
         params.append(category)
+    if tag:
+        clauses.append("JSON_CONTAINS(i.tags, JSON_QUOTE(%s))")
+        params.append(tag)
     if search:
         clauses.append("(i.title LIKE %s OR i.description LIKE %s OR CAST(i.tags AS CHAR) LIKE %s)")
         term = f"%{search}%"

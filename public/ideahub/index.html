@@ -11,8 +11,6 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="demo-banner">Demo mode — dashboard switch buttons are for frontend testing only.</div>
-
   <!-- AUTH -->
   <section id="auth-view" class="view auth">
     <div class="auth-card">
@@ -25,13 +23,15 @@
       <form id="auth-form">
         <label class="sr-only" for="reg-name">Full name</label>
         <input id="reg-name" class="hidden" placeholder="Full name" autocomplete="name" />
+        <label class="sr-only" for="auth-confirm">Confirm password</label>
+        <input id="auth-confirm" class="hidden" type="password" placeholder="Confirm password" autocomplete="new-password" />
         <label class="sr-only" for="auth-email">College email</label>
         <input id="auth-email" type="email" placeholder="College email address" autocomplete="email" required />
         <label class="sr-only" for="auth-password">Password</label>
         <input id="auth-password" type="password" placeholder="Password" autocomplete="current-password" required />
         <button class="btn primary" type="submit" id="auth-submit">Login</button>
       </form>
-      <p class="muted small">Visual demo only — any input works.</p>
+      <p id="auth-feedback" class="form-feedback hidden" role="status" aria-live="polite"></p>
     </div>
   </section>
 
@@ -47,7 +47,6 @@
       </nav>
       <div class="actions">
         <button class="btn ghost theme-toggle" type="button" aria-label="Toggle color theme" title="Toggle color theme"><svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8a8.6 8.6 0 1 0 11.6 11.6Z" /></svg><span>Theme</span></button>
-        <button class="btn accent" data-switch="admin">View Admin Dashboard</button>
         <button class="btn ghost" id="logout">Logout</button>
       </div>
     </header>
@@ -71,12 +70,15 @@
           <p>Big plans, small sparks, better campus days.</p>
         </div>
         <div class="toolbar" role="search" aria-label="Filter ideas">
-          <label class="search-field"><span class="sr-only">Search ideas, tags, and authors</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg><input id="feed-search" placeholder="Search ideas, tags, authors…" /></label>
+          <label class="search-field"><span class="sr-only">Search ideas and tags</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg><input id="feed-search" placeholder="Search ideas and tags…" /></label>
           <label><span class="sr-only">Filter by category</span><select id="feed-category"></select></label>
           <label><span class="sr-only">Filter by tag</span><select id="feed-tag"></select></label>
+          <label><span class="sr-only">Filter by status</span><select id="feed-status"><option value="">All statuses</option><option>Pending</option><option>Accepted</option><option>Rejected</option></select></label>
           <label><span class="sr-only">Sort ideas</span><select id="feed-sort" class="sort-select"></select></label>
         </div>
         <div id="feed-list" class="grid" aria-live="polite"></div>
+        <p id="feed-feedback" class="form-feedback hidden" role="status" aria-live="polite"></p>
+        <div id="feed-pagination" class="row pagination"></div>
       </section>
 
       <section id="page-submit" class="page hidden" aria-labelledby="form-title">
@@ -88,8 +90,9 @@
           <label for="f-desc">What’s the idea?<textarea id="f-desc" rows="5" required placeholder="What would you change, and how would it help?"></textarea></label>
           <label for="f-cat">Category<select id="f-cat"></select></label>
           <label for="f-tags">Tags <span class="muted small">(comma separated)</span><input id="f-tags" placeholder="wellbeing, campus, app" /></label>
-          <label for="f-file">Add an attachment <span class="muted small">(optional, demo only)</span><input type="file" id="f-file" /></label>
-          <p class="form-note">Attachments are shown by filename in this demo; files are not uploaded.</p>
+          <label for="f-file">Add an attachment <span class="muted small">(optional)</span><input type="file" id="f-file" /></label>
+          <p class="form-note">You can upload an image or document with your idea.</p>
+          <p id="idea-feedback" class="form-feedback hidden" role="status" aria-live="polite"></p>
           <div class="row">
             <button class="btn primary" type="submit">Save Idea</button>
             <button class="btn ghost" type="button" id="cancel-edit">Reset</button>
@@ -101,10 +104,12 @@
         <div class="section-heading"><div><span class="eyebrow">YOUR IDEA JOURNEY</span><h2 id="mine-heading">My Submissions</h2></div><p>Keep track of your ideas and their progress.</p></div>
         <p id="mine-feedback" class="form-feedback hidden" role="status" aria-live="polite"></p>
         <div id="mine-list" class="grid" aria-live="polite"></div>
+        <div id="mine-pagination" class="row pagination"></div>
       </section>
 
       <section id="page-notifs" class="page hidden" aria-labelledby="notifs-heading">
         <div class="section-heading"><div><span class="eyebrow">A LITTLE UPDATE</span><h2 id="notifs-heading">Notifications</h2></div><p>Good things are happening with your ideas.</p></div>
+        <p id="notif-feedback" class="form-feedback hidden" role="status" aria-live="polite"></p>
         <ul id="notif-list" class="panel notif-list"></ul>
       </section>
     </main>
@@ -117,7 +122,7 @@
       <p class="muted small">Admin Panel</p>
       <button class="side-link active"><span aria-hidden="true">▦</span> Ideas Overview</button>
       <button class="btn ghost theme-toggle" type="button" aria-label="Toggle color theme"><svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.5 8.5 0 0 1 8.6 3.8a8.6 8.6 0 1 0 11.6 11.6Z" /></svg><span>Theme</span></button>
-      <button class="btn accent" data-switch="student">View Student Dashboard</button>
+      <button class="btn ghost" id="admin-logout">Logout</button>
     </aside>
     <main class="admin-main">
       <h2>Dashboard</h2>
@@ -131,12 +136,14 @@
         </select>
         <select id="admin-sort" class="sort-select"></select>
       </div>
+      <p id="admin-feedback" class="form-feedback hidden" role="status" aria-live="polite"></p>
       <div class="panel table-wrap">
         <table>
           <thead><tr><th>Title</th><th>Author</th><th>Category</th><th>Likes</th><th>Comments</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody id="admin-table"></tbody>
         </table>
       </div>
+      <div id="admin-pagination" class="row pagination"></div>
     </main>
   </section>
 

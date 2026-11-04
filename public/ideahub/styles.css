@@ -173,6 +173,9 @@ body.dark .card-actions .like.on, body.dark .like.on { color: #ff9caf; backgroun
 .form label .muted { font-weight: 500; }
 .form-note { margin-top: -9px; color: var(--muted); font-size: 12px; }
 .form-feedback { margin-bottom: 14px; padding: 12px 15px; color: var(--accepted); background: color-mix(in srgb, var(--accepted) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accepted) 30%, var(--border)); border-radius: 11px; font-size: 13px; font-weight: 700; }
+.form-feedback.error { color: var(--rejected); background: color-mix(in srgb, var(--rejected) 9%, var(--surface)); border-color: color-mix(in srgb, var(--rejected) 30%, var(--border)); }
+.form-feedback.success { color: var(--accepted); }
+.pagination { justify-content: center; align-items: center; gap: 12px; margin: 20px 0; }
 .form .row { padding-top: 3px; }
 .form input[type="file"] { min-height: 57px; padding: 8px; background: var(--bg); border-style: dashed; cursor: pointer; font-size: 12px; font-weight: 500; }
 .form input[type="file"]::file-selector-button { margin-right: 9px; padding: 6px 9px; color: var(--text); background: var(--bg); border: 0; border-radius: 7px; font: inherit; cursor: pointer; }
@@ -182,7 +185,7 @@ body.dark .card-actions .like.on, body.dark .like.on { color: #ff9caf; backgroun
 .notif-list li > span { font-size: 14px; }
 .notif-list small { flex: 0 0 auto; color: var(--muted); font-size: 12px; }
 
-/* Admin demo: retain the existing dashboard structure and controls. */
+/* Admin dashboard */
 .admin:not(.hidden) { display: grid; min-height: calc(100vh - 26px); grid-template-columns: 235px minmax(0, 1fr); }
 .sidebar { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 24px 17px; background: var(--surface); border-right: 1px solid var(--border); }
 .sidebar .logo { margin-bottom: 2px; }
