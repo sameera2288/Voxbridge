@@ -75,29 +75,39 @@ def _user_to_public_dict(user_row):
 
 
 def _get_user_by_email(email):
-    db = get_db()
-    cursor = db.cursor(dictionary=True)
+    cursor = None
     try:
+        cursor = get_db().cursor(dictionary=True)
         cursor.execute(
             "SELECT user_id, full_name, email, password_hash, role, registered_at FROM users WHERE email = %s LIMIT 1",
             (email,),
         )
         return cursor.fetchone()
+    except mysql.connector.Error as error:
+        raise DatabaseError(
+            "Could not access the database. Check MySQL settings in backend/.env."
+        ) from error
     finally:
-        cursor.close()
+        if cursor is not None:
+            cursor.close()
 
 
 def _get_user_by_id(user_id):
-    db = get_db()
-    cursor = db.cursor(dictionary=True)
+    cursor = None
     try:
+        cursor = get_db().cursor(dictionary=True)
         cursor.execute(
             "SELECT user_id, full_name, email, password_hash, role, registered_at FROM users WHERE user_id = %s LIMIT 1",
             (user_id,),
         )
         return cursor.fetchone()
+    except mysql.connector.Error as error:
+        raise DatabaseError(
+            "Could not access the database. Check MySQL settings in backend/.env."
+        ) from error
     finally:
-        cursor.close()
+        if cursor is not None:
+            cursor.close()
 
 
 @bp.route("/register", methods=["POST"])
@@ -129,9 +139,13 @@ def register_user():
     except mysql.connector.IntegrityError as error:
         if error.errno == 1062:
             raise ConflictError("An account with this email already exists.") from error
-        raise DatabaseError("Could not register the account.") from error
+        raise DatabaseError(
+            "Could not register the account. Check MySQL settings in backend/.env."
+        ) from error
     except mysql.connector.Error as error:
-        raise DatabaseError("Could not register the account.") from error
+        raise DatabaseError(
+            "Could not register the account. Check MySQL settings in backend/.env."
+        ) from error
     finally:
         cursor.close()
 

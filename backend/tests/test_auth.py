@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import mysql.connector
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
@@ -9,6 +10,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import routes.auth as auth_module
 import app as app_module
+from database import DatabaseConfigurationError
 from app import create_app
 
 
@@ -165,10 +167,47 @@ def test_login_success_and_logout(client):
 
 def test_unauthorized_access_requires_login(client):
     response = client.get("/api/auth/me")
-
     assert response.status_code == 401
     assert response.json["error_code"] == "unauthorized"
     assert response.json["message"] == "Authentication required."
+
+
+def test_auth_database_errors_are_reported_clearly(client, monkeypatch):
+    def fail_database():
+        raise mysql.connector.Error("database unavailable")
+
+    monkeypatch.setattr(auth_module, "get_db", fail_database)
+    payload = {
+        "full_name": "Alice Student",
+        "email": "alice@example.com",
+        "password": "StrongPass123",
+        "confirm_password": "StrongPass123",
+    }
+
+    register_response = client.post("/api/auth/register", json=payload)
+    login_response = client.post(
+        "/api/auth/login",
+        json={"email": payload["email"], "password": payload["password"]},
+    )
+
+    for response in (register_response, login_response):
+        assert response.status_code == 500
+        assert response.json["error_code"] == "database_error"
+        assert "backend/.env" in response.json["message"]
+
+
+def test_db_health_reports_missing_configuration(monkeypatch):
+    def fail_database():
+        raise DatabaseConfigurationError(["MYSQL_USER"])
+
+    monkeypatch.setattr(app_module, "get_db_connection", fail_database)
+    app = create_app()
+
+    with app.test_client() as test_client:
+        response = test_client.get("/api/db-health")
+
+    assert response.status_code == 503
+    assert "MYSQL_USER" in response.json["message"]
 
 
 def test_registration_rejects_duplicate_origin(client):

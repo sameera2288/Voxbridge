@@ -16,27 +16,46 @@
     <div class="auth-card">
       <h1 class="logo"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3.5 28.5 16 16 28.5 3.5 16 16 3.5Z" /><path d="M16 10v12M10 16h12" /></svg></span>IDEA<span>HUB</span></h1>
       <p class="muted">Where student ideas grow.</p>
-      <div class="tabs">
-        <button class="tab active" data-auth="login">Login</button>
-        <button class="tab" data-auth="register">Register</button>
+      <div class="auth-panels">
+        <section id="student-auth-panel" class="auth-panel is-active" data-auth-panel="student" aria-labelledby="student-auth-heading">
+          <h2 id="student-auth-heading">Student Login</h2>
+          <div class="tabs" aria-label="Student account options">
+            <button class="tab active" type="button" data-auth="login" aria-pressed="true">Login</button>
+            <button class="tab" type="button" data-auth="register" aria-pressed="false">Register</button>
+          </div>
+          <form id="auth-form">
+            <label class="sr-only" for="reg-name">Full name</label>
+            <input id="reg-name" class="hidden" placeholder="Full name" autocomplete="name" />
+            <label class="sr-only" for="auth-confirm">Confirm password</label>
+            <input id="auth-confirm" class="hidden" type="password" placeholder="Confirm password" autocomplete="new-password" />
+            <label class="sr-only" for="auth-email">Student email</label>
+            <input id="auth-email" type="email" placeholder="Student email address" autocomplete="email" required />
+            <label class="sr-only" for="auth-password">Password</label>
+            <input id="auth-password" type="password" placeholder="Password" autocomplete="current-password" required />
+            <button class="btn primary" type="submit" id="auth-submit">Login</button>
+          </form>
+          <button class="btn ghost auth-switch" type="button" id="login-as-admin">Login as Admin</button>
+        </section>
+        <section id="admin-auth-panel" class="auth-panel" data-auth-panel="admin" aria-labelledby="admin-auth-heading" aria-hidden="true" inert>
+          <h2 id="admin-auth-heading">Admin Login</h2>
+          <form id="admin-auth-form">
+            <label class="sr-only" for="admin-auth-email">Admin email</label>
+            <input id="admin-auth-email" type="email" placeholder="Admin email address" autocomplete="username" required />
+            <label class="sr-only" for="admin-auth-password">Password</label>
+            <input id="admin-auth-password" type="password" placeholder="Password" autocomplete="current-password" required />
+            <button class="btn primary" type="submit" id="admin-auth-submit">Admin Login</button>
+          </form>
+          <button class="btn ghost auth-switch" type="button" id="back-to-student-login">Back to Student Login</button>
+        </section>
       </div>
-      <form id="auth-form">
-        <label class="sr-only" for="reg-name">Full name</label>
-        <input id="reg-name" class="hidden" placeholder="Full name" autocomplete="name" />
-        <label class="sr-only" for="auth-confirm">Confirm password</label>
-        <input id="auth-confirm" class="hidden" type="password" placeholder="Confirm password" autocomplete="new-password" />
-        <label class="sr-only" for="auth-email">College email</label>
-        <input id="auth-email" type="email" placeholder="College email address" autocomplete="email" required />
-        <label class="sr-only" for="auth-password">Password</label>
-        <input id="auth-password" type="password" placeholder="Password" autocomplete="current-password" required />
-        <button class="btn primary" type="submit" id="auth-submit">Login</button>
-      </form>
-      <p id="auth-feedback" class="form-feedback hidden" role="status" aria-live="polite"></p>
+      <p id="auth-feedback" class="form-feedback auth-feedback hidden" role="status" aria-live="polite"></p>
+      <button class="btn ghost" type="button" id="dev-home">Go to homepage</button>
     </div>
   </section>
 
   <!-- STUDENT -->
   <section id="student-view" class="view hidden">
+    <p id="preview-notice" class="form-feedback hidden" role="status" aria-live="polite"></p>
     <header class="topbar student-topbar">
       <h1 class="logo"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3.5 28.5 16 16 28.5 3.5 16 16 3.5Z" /><path d="M16 10v12M10 16h12" /></svg></span>IDEA<span>HUB</span></h1>
       <nav class="student-nav" aria-label="Student dashboard">

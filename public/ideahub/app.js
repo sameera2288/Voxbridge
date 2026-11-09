@@ -7,12 +7,12 @@ const SORTS = [
   ["oldest", "Oldest First"],
   ["most_commented", "Most Commented"],
 ];
-const API_BASE =
-  window.IDEAHUB_API_BASE || `${window.location.protocol}//${window.location.hostname}:5000/api`;
+const API_BASE = window.IDEAHUB_API_BASE || `${window.location.origin}/api`;
 const PAGE_SIZE = 20;
 
 let authMode = "login";
 let currentUser = null;
+let previewMode = false;
 let feedPage = 1;
 let minePage = 1;
 let adminPage = 1;
@@ -96,6 +96,8 @@ function showPage(name) {
 function handleExpiredSession() {
   currentUser = null;
   showView("auth");
+  setAuthMode("login");
+  showAuthPanel("student", false);
   setMessage($("#auth-feedback"), "Your session has expired. Please log in again.", "error");
 }
 
@@ -177,23 +179,82 @@ $$(".sort-select").forEach((select) => {
 fillSelect($("#feed-tag"), [], "All tags");
 
 /* Authentication */
-$$("[data-auth]").forEach((tab) =>
-  tab.addEventListener("click", () => {
-    authMode = tab.dataset.auth;
-    $$("[data-auth]").forEach((item) => item.classList.toggle("active", item === tab));
-    $("#reg-name").classList.toggle("hidden", authMode !== "register");
-    $("#reg-name").required = authMode === "register";
-    $("#auth-confirm").classList.toggle("hidden", authMode !== "register");
-    $("#auth-confirm").required = authMode === "register";
-    $("#auth-password").autocomplete = authMode === "login" ? "current-password" : "new-password";
-    $("#auth-submit").textContent = authMode === "login" ? "Login" : "Create Account";
-    setMessage($("#auth-feedback"));
-  }),
-);
+function setAuthMode(mode) {
+  authMode = mode;
+  $$("[data-auth]").forEach((tab) => {
+    const active = tab.dataset.auth === mode;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-pressed", String(active));
+  });
+  $("#reg-name").classList.toggle("hidden", mode !== "register");
+  $("#reg-name").required = mode === "register";
+  $("#auth-confirm").classList.toggle("hidden", mode !== "register");
+  $("#auth-confirm").required = mode === "register";
+  $("#auth-password").autocomplete = mode === "login" ? "current-password" : "new-password";
+  $("#student-auth-heading").textContent =
+    mode === "login" ? "Student Login" : "Student Registration";
+  $("#auth-submit").textContent = mode === "login" ? "Login" : "Create Account";
+  setMessage($("#auth-feedback"));
+}
 
-async function enterAs(user) {
+function showAuthPanel(view, focus = true) {
+  const studentPanel = $("[data-auth-panel='student']");
+  const adminPanel = $("[data-auth-panel='admin']");
+  studentPanel.classList.toggle("is-active", view === "student");
+  adminPanel.classList.toggle("is-active", view === "admin");
+  studentPanel.setAttribute("aria-hidden", String(view !== "student"));
+  adminPanel.setAttribute("aria-hidden", String(view !== "admin"));
+  studentPanel.toggleAttribute("inert", view !== "student");
+  adminPanel.toggleAttribute("inert", view !== "admin");
+  studentPanel.inert = view !== "student";
+  adminPanel.inert = view !== "admin";
+  $(".auth-card").dataset.authView = view;
+  setMessage($("#auth-feedback"));
+  if (focus) {
+    window.requestAnimationFrame(() => {
+      $(view === "admin" ? "#admin-auth-email" : "#auth-email").focus();
+    });
+  }
+}
+
+$$("[data-auth]").forEach((tab) =>
+  tab.addEventListener("click", () => setAuthMode(tab.dataset.auth)),
+);
+$("#login-as-admin").addEventListener("click", () => showAuthPanel("admin"));
+$("#back-to-student-login").addEventListener("click", () => {
+  setAuthMode("login");
+  showAuthPanel("student");
+});
+
+async function enterAs(user, expectedRole = null) {
+  if (!["student", "admin"].includes(user.role)) {
+    setMessage($("#auth-feedback"), "This account has an unsupported role.", "error");
+    return false;
+  }
+  if (expectedRole && user.role !== expectedRole) {
+    const message =
+      expectedRole === "admin"
+        ? "This account does not have administrator access. Please use Student Login."
+        : "This account is an administrator. Please use Admin Login.";
+    try {
+      await api("/auth/logout", { method: "POST", noSessionRedirect: true });
+    } catch (error) {
+      setMessage(
+        $("#auth-feedback"),
+        `${message} The session could not be cleared: ${error.message}`,
+        "error",
+      );
+      return false;
+    }
+    currentUser = null;
+    setMessage($("#auth-feedback"), message, "error");
+    return false;
+  }
+
+  previewMode = false;
   currentUser = user;
   setMessage($("#auth-feedback"));
+  $("#logout").textContent = "Logout";
   if (user.role === "admin") {
     showView("admin");
     adminPage = 1;
@@ -204,12 +265,26 @@ async function enterAs(user) {
     showPage("feed");
     await loadUnreadCount();
   }
+  return true;
 }
+
+$("#dev-home").addEventListener("click", () => {
+  previewMode = true;
+  currentUser = null;
+  $("#logout").textContent = "Back to Login";
+  setMessage(
+    $("#preview-notice"),
+    "Development preview only. Sign in to load data or use authenticated features.",
+  );
+  showView("student");
+  showPage("feed");
+});
 
 $("#auth-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const submit = $("#auth-submit");
   submit.disabled = true;
+  const submitLabel = authMode === "login" ? "Login" : "Create Account";
   submit.textContent = "Please wait…";
   setMessage($("#auth-feedback"));
   try {
@@ -229,16 +304,47 @@ $("#auth-form").addEventListener("submit", async (event) => {
       }),
       noSessionRedirect: true,
     });
-    await enterAs(result.data.user);
+    await enterAs(result.data.user, "student");
   } catch (error) {
     setMessage($("#auth-feedback"), error.message, "error");
   } finally {
     submit.disabled = false;
-    submit.textContent = authMode === "login" ? "Login" : "Create Account";
+    submit.textContent = submitLabel;
+  }
+});
+
+$("#admin-auth-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("#admin-auth-submit");
+  submit.disabled = true;
+  submit.textContent = "Please wait…";
+  setMessage($("#auth-feedback"));
+  try {
+    const result = await api(
+      "/auth/login",
+      jsonOptions("POST", {
+        email: $("#admin-auth-email").value.trim(),
+        password: $("#admin-auth-password").value,
+      }),
+    );
+    await enterAs(result.data.user, "admin");
+  } catch (error) {
+    setMessage($("#auth-feedback"), error.message, "error");
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "Admin Login";
   }
 });
 
 async function logout() {
+  if (previewMode) {
+    previewMode = false;
+    showView("auth");
+    setMessage($("#preview-notice"));
+    $("#logout").textContent = "Logout";
+    return;
+  }
+
   try {
     await api("/auth/logout", { method: "POST" });
   } catch (error) {
@@ -253,6 +359,9 @@ async function logout() {
   currentUser = null;
   showView("auth");
   $("#auth-form").reset();
+  $("#admin-auth-form").reset();
+  setAuthMode("login");
+  showAuthPanel("student", false);
   setMessage($("#auth-feedback"), "You have been logged out.", "success");
 }
 $("#logout").addEventListener("click", logout);

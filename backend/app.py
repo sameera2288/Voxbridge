@@ -3,7 +3,7 @@ import mysql.connector
 
 try:
     from .config import Config
-    from .database import close_db, get_db_connection
+    from .database import DatabaseConfigurationError, close_db, get_db_connection
     from .errors import ForbiddenError, register_error_handlers
     from .routes.admin import bp as admin_bp
     from .routes.auth import bp as auth_bp
@@ -11,7 +11,7 @@ try:
     from .routes.student import bp as student_bp
 except ImportError:
     from config import Config
-    from database import close_db, get_db_connection
+    from database import DatabaseConfigurationError, close_db, get_db_connection
     from errors import ForbiddenError, register_error_handlers
     from routes.admin import bp as admin_bp
     from routes.auth import bp as auth_bp
@@ -73,9 +73,27 @@ def create_app():
         try:
             connection = get_db_connection()
             return jsonify(status="ok", message="Database connection successful")
-        except mysql.connector.Error:
+        except DatabaseConfigurationError as error:
+            return jsonify(
+                status="error",
+                message=(
+                    "Database configuration is incomplete. Set "
+                    + ", ".join(error.missing_settings)
+                    + " in backend/.env."
+                ),
+            ), 503
+        except mysql.connector.Error as error:
             app.logger.exception("MySQL database health check failed")
-            return jsonify(status="error", message="Database connection failed"), 503
+            if error.errno in {1044, 1045}:
+                message = (
+                    "Database authentication failed. Check MYSQL_USER and "
+                    "MYSQL_PASSWORD in backend/.env."
+                )
+            elif error.errno == 1049:
+                message = "Database not found. Check MYSQL_DATABASE in backend/.env."
+            else:
+                message = "Database connection failed. Check MySQL service and settings in backend/.env."
+            return jsonify(status="error", message=message), 503
         finally:
             if connection is not None and connection.is_connected():
                 connection.close()

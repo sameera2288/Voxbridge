@@ -32,7 +32,7 @@ function idea(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function response(data: unknown, status = 200, meta?: unknown) {
+function response(data: unknown, status = 200, meta?: unknown, message = "Request failed.") {
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -40,7 +40,7 @@ function response(data: unknown, status = 200, meta?: unknown) {
       status: status < 400 ? "success" : "error",
       data,
       meta,
-      message: "Request failed.",
+      message,
     }),
   };
 }
@@ -366,10 +366,11 @@ describe("IDEAHUB static frontend API integration", () => {
     mountApp(fetchMock);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    document.querySelector<HTMLInputElement>("#auth-email")!.value = admin.email;
-    document.querySelector<HTMLInputElement>("#auth-password")!.value = "StrongPass123";
+    document.querySelector<HTMLButtonElement>("#login-as-admin")!.click();
+    document.querySelector<HTMLInputElement>("#admin-auth-email")!.value = admin.email;
+    document.querySelector<HTMLInputElement>("#admin-auth-password")!.value = "StrongPass123";
     document
-      .querySelector<HTMLFormElement>("#auth-form")!
+      .querySelector<HTMLFormElement>("#admin-auth-form")!
       .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await waitFor(() =>
       expect(document.querySelector("#admin-table")!.textContent).toContain("Campus Garden"),
@@ -389,6 +390,69 @@ describe("IDEAHUB static frontend API integration", () => {
     );
     expect(document.querySelector("#admin-feedback")!.textContent).toContain("accepted");
     expect(calls.every(({ init }) => init.credentials === "include")).toBe(true);
+  });
+
+  it("switches between login forms and rejects a student in Admin Login", async () => {
+    const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = new URL(url).pathname.replace("/api", "");
+      if (path === "/auth/me") return response({}, 401);
+      if (path === "/auth/login") return response({ user: student });
+      if (path === "/auth/logout") return response({});
+      throw new Error(`Unexpected request: ${init.method} ${path}`);
+    });
+    mountApp(fetchMock);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    document.querySelector<HTMLButtonElement>("#login-as-admin")!.click();
+    expect(document.querySelector("#admin-auth-panel")!.classList.contains("is-active")).toBe(true);
+    expect(document.querySelector("#admin-auth-panel")!.getAttribute("aria-hidden")).toBe("false");
+    expect(document.querySelector("#student-auth-panel")!.hasAttribute("inert")).toBe(true);
+
+    document.querySelector<HTMLInputElement>("#admin-auth-email")!.value = student.email;
+    document.querySelector<HTMLInputElement>("#admin-auth-password")!.value = "StrongPass123";
+    document
+      .querySelector<HTMLFormElement>("#admin-auth-form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await waitFor(() =>
+      expect(document.querySelector("#auth-feedback")!.textContent).toContain(
+        "does not have administrator access",
+      ),
+    );
+    expect(document.querySelector("#admin-view")!.classList.contains("hidden")).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/admin/"))).toBe(false);
+
+    document.querySelector<HTMLButtonElement>("#back-to-student-login")!.click();
+    expect(document.querySelector("#student-auth-panel")!.classList.contains("is-active")).toBe(
+      true,
+    );
+    expect(document.querySelector("#student-auth-panel")!.getAttribute("aria-hidden")).toBe(
+      "false",
+    );
+    expect(document.querySelector("#student-auth-heading")!.textContent).toBe("Student Login");
+  });
+
+  it("shows Flask credential errors without entering a dashboard", async () => {
+    const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = new URL(url).pathname.replace("/api", "");
+      if (path === "/auth/me") return response({}, 401);
+      if (path === "/auth/login") return response({}, 401, undefined, "Invalid email or password.");
+      throw new Error(`Unexpected request: ${init.method} ${path}`);
+    });
+    mountApp(fetchMock);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    document.querySelector<HTMLInputElement>("#auth-email")!.value = student.email;
+    document.querySelector<HTMLInputElement>("#auth-password")!.value = "wrong-password";
+    document
+      .querySelector<HTMLFormElement>("#auth-form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await waitFor(() =>
+      expect(document.querySelector("#auth-feedback")!.textContent).toBe(
+        "Invalid email or password.",
+      ),
+    );
+    expect(document.querySelector("#student-view")!.classList.contains("hidden")).toBe(true);
+    expect(document.querySelector("#admin-view")!.classList.contains("hidden")).toBe(true);
   });
 
   it("returns to login when an authenticated API request reports an expired session", async () => {

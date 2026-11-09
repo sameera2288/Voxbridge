@@ -3,6 +3,18 @@
 A minimal Flask backend for the IDEAHUB project. The health endpoint is
 available at `http://127.0.0.1:5000/api/health`.
 
+## Run the complete IDEAHUB app locally
+
+From the repository root, run `npm run dev:ideahub` in PowerShell, then open
+`http://localhost:5173/`. This starts the existing Flask backend and a
+dedicated Vite server for `public/ideahub/`; Vite proxies `/api` requests to
+Flask so the frontend and API share one browser origin. Both servers use fixed
+ports and stop together with `Ctrl+C`.
+
+The existing Vite/TanStack development setup is unchanged. The dedicated
+IDEAHUB Vite configuration uses strict port checking and exits rather than
+silently switching ports.
+
 ## Run on Windows
 
 Open PowerShell in the project root and run these steps. The existing
@@ -11,14 +23,14 @@ Open PowerShell in the project root and run these steps. The existing
 1. Create your local environment file from the example:
 
    ```powershell
-   Copy-Item backend\.env.example backend\.env
+   if (-not (Test-Path backend\.env)) { Copy-Item backend\.env.example backend\.env }
    notepad backend\.env
    ```
 
-   Enter your MySQL password in `MYSQL_PASSWORD` and generate a random
-   `SECRET_KEY` of at least 32 characters, then save and close it. Do not share
-   or commit `backend\.env`. `SESSION_COOKIE_SECURE=false` is for local HTTP
-   development only; set it to `true` behind HTTPS in deployment.
+   Set valid MySQL connection settings and a random `SECRET_KEY` of at least 32
+   characters, then save and close it. Do not share or commit `backend\.env`.
+   `SESSION_COOKIE_SECURE=false` is for local HTTP development only; set it to
+   `true` behind HTTPS in deployment.
 
 The browser frontend must be served from an origin listed in
 `FRONTEND_ORIGINS`. State-changing API calls require that allowed `Origin`.
@@ -34,22 +46,23 @@ The browser frontend must be served from an origin listed in
    .\backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
    ```
 
-4. Start Flask:
+4. Start both development servers:
 
    ```powershell
-   .\backend\.venv\Scripts\python.exe backend\app.py
+   npm run dev:ideahub
    ```
 
-5. In a second PowerShell window, check the database connection:
+5. In a browser, open `http://localhost:5173/`. To check the database connection:
 
    ```powershell
    Invoke-RestMethod http://127.0.0.1:5000/api/db-health
    ```
 
    A successful response has `status: ok`. On failure, the endpoint returns
-   HTTP 503 with a generic message; the detailed connector error is in the
-   Flask terminal. The existing health endpoint remains available at
-   `http://127.0.0.1:5000/api/health`. Stop Flask with `Ctrl+C`.
+   HTTP 503 with a safe configuration or connection message; detailed
+   connector diagnostics are written to the Flask terminal. The health endpoint
+   remains available at `http://127.0.0.1:5000/api/health`. Stop both servers
+   with `Ctrl+C` in the startup window.
 
 ## Authentication API
 
