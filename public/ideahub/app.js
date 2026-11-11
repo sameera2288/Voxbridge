@@ -2,19 +2,20 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const SORTS = [
-  ["most_liked", "Most Liked"],
-  ["newest", "Newest First"],
-  ["oldest", "Oldest First"],
-  ["most_commented", "Most Commented"],
+  ["newest", "Newest first"],
+  ["most_liked", "Most liked"],
+  ["most_commented", "Most discussed"],
+  ["oldest", "Oldest first"],
 ];
+const STATUSES = ["New", "Under Review", "Approved", "Rejected", "Implemented", "Resolved"];
 const PAGE_SIZE = 20;
-const seed = window.IDEAHUB_DEMO_DATA;
+const seed = window.VOXBRIDGE_DEMO_DATA;
 const users = seed.users.map((user) => ({ ...user }));
-let ideas = seed.ideas.map((idea) => ({
-  ...idea,
-  tags: [...idea.tags],
-  likedBy: [...idea.likedBy],
-  comments: idea.comments.map((comment) => ({ ...comment })),
+let ideas = seed.submissions.map((submission) => ({
+  ...submission,
+  tags: [...submission.tags],
+  likedBy: [...submission.likedBy],
+  comments: submission.comments.map((comment) => ({ ...comment })),
 }));
 let notifications = seed.notifications.map((item) => ({ ...item }));
 let adminNotifications = seed.adminNotifications.map((item) => ({ ...item }));
@@ -25,11 +26,16 @@ let minePage = 1;
 let adminPage = 1;
 let commentId = Math.max(0, ...ideas.flatMap((idea) => idea.comments.map((item) => item.id))) + 1;
 let notificationId =
-  Math.max(0, ...notifications.map((item) => item.id), ...adminNotifications.map((item) => item.id)) +
-  1;
+  Math.max(
+    0,
+    ...notifications.map((item) => item.id),
+    ...adminNotifications.map((item) => item.id),
+  ) + 1;
 let ideaId = Math.max(0, ...ideas.map((idea) => idea.id)) + 1;
 let searchTimer;
 let activeIdeaId = null;
+let feedType = "";
+let adminTypeFilter = "";
 
 function esc(value) {
   return String(value ?? "").replace(
@@ -69,7 +75,9 @@ function icon(name) {
 }
 
 function badge(status) {
-  const name = String(status || "").toLowerCase();
+  const name = String(status || "")
+    .toLowerCase()
+    .replace(/\s+/g, "-");
   return `<span class="badge ${esc(name)}">${esc(status)}</span>`;
 }
 
@@ -97,6 +105,7 @@ function showPage(name) {
   if (name === "feed") renderFeed();
   if (name === "mine") renderMine();
   if (name === "notifs") renderNotifications();
+  if (name === "profile") renderProfile();
 }
 
 function setAuthMode(mode) {
@@ -140,16 +149,25 @@ function enterAs(user) {
   setMessage($("#auth-feedback"));
   if (user.role === "admin") {
     showView("admin");
+    $("#admin-date").textContent = new Intl.DateTimeFormat("en", {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    }).format(new Date());
     renderDashboard();
     renderAdminIdeas();
   } else {
+    $("#student-name").textContent = user.name;
+    $("#student-avatar").textContent = user.name.charAt(0).toUpperCase();
     showView("student");
     showPage("feed");
     updateNotificationCount();
   }
 }
 
-$$("[data-auth]").forEach((tab) => tab.addEventListener("click", () => setAuthMode(tab.dataset.auth)));
+$$("[data-auth]").forEach((tab) =>
+  tab.addEventListener("click", () => setAuthMode(tab.dataset.auth)),
+);
 $("#login-as-admin").addEventListener("click", () => showAuthPanel("admin"));
 $("#back-to-student-login").addEventListener("click", () => {
   setAuthMode("login");
@@ -192,7 +210,9 @@ $("#auth-form").addEventListener("submit", (event) => {
     enterAs(user);
     return;
   }
-  const user = users.find((item) => item.email.toLowerCase() === email && item.password === password);
+  const user = users.find(
+    (item) => item.email.toLowerCase() === email && item.password === password,
+  );
   if (!user || user.role !== "student") {
     setMessage($("#auth-feedback"), "Invalid student email or password.", "error");
     return;
@@ -204,7 +224,9 @@ $("#admin-auth-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const email = $("#admin-auth-email").value.trim().toLowerCase();
   const password = $("#admin-auth-password").value;
-  const user = users.find((item) => item.email.toLowerCase() === email && item.password === password);
+  const user = users.find(
+    (item) => item.email.toLowerCase() === email && item.password === password,
+  );
   if (!user || user.role !== "admin") {
     setMessage($("#auth-feedback"), "Invalid admin email or password.", "error");
     return;
@@ -226,7 +248,9 @@ function logout() {
 $("#logout").addEventListener("click", logout);
 $("#admin-logout").addEventListener("click", logout);
 
-$$(".nav-btn").forEach((button) => button.addEventListener("click", () => showPage(button.dataset.page)));
+$$(".nav-btn").forEach((button) =>
+  button.addEventListener("click", () => showPage(button.dataset.page)),
+);
 $("#share-idea").addEventListener("click", () => {
   resetForm();
   showPage("submit");
@@ -234,12 +258,12 @@ $("#share-idea").addEventListener("click", () => {
 });
 $("#cancel-edit").addEventListener("click", resetForm);
 
-if (localStorage.getItem("ideahub-theme") === "dark") document.body.classList.add("dark");
+if (localStorage.getItem("voxbridge-theme") === "dark") document.body.classList.add("dark");
 $$(".theme-toggle").forEach((button) =>
   button.addEventListener("click", () => {
     document.body.classList.toggle("dark");
     const dark = document.body.classList.contains("dark");
-    localStorage.setItem("ideahub-theme", dark ? "dark" : "light");
+    localStorage.setItem("voxbridge-theme", dark ? "dark" : "light");
     $$(".theme-toggle").forEach((item) => item.setAttribute("aria-pressed", String(dark)));
   }),
 );
@@ -256,7 +280,7 @@ function fillSelect(element, items, allLabel) {
   if ([...element.options].some((option) => option.value === current)) element.value = current;
 }
 
-const categories = window.IDEAHUB_CATEGORIES;
+const categories = window.VOXBRIDGE_CATEGORIES;
 fillSelect($("#feed-category"), categories, "All categories");
 fillSelect($("#admin-category"), categories, "All categories");
 fillSelect($("#f-cat"), categories);
@@ -264,9 +288,33 @@ $$(".sort-select").forEach((select) => {
   select.innerHTML = SORTS.map(
     ([value, label]) => `<option value="${value}">${label}</option>`,
   ).join("");
-  select.value = "most_liked";
+  select.value = select.id === "feed-sort" ? "most_liked" : "newest";
 });
-fillSelect($("#feed-tag"), [...new Set(ideas.flatMap((idea) => idea.tags))].sort(), "All tags");
+fillSelect($("#feed-status"), STATUSES, "All statuses");
+fillSelect($("#admin-status"), STATUSES, "All statuses");
+$("#f-cat").value = "Academics";
+
+$("#profile-logout").addEventListener("click", logout);
+$$("[data-feed-type]").forEach((button) =>
+  button.addEventListener("click", () => {
+    feedType = button.dataset.feedType;
+    $$("[data-feed-type]").forEach((item) => item.classList.toggle("active", item === button));
+    renderFeed(1);
+  }),
+);
+$$("[data-admin-type]").forEach((button) =>
+  button.addEventListener("click", () => {
+    adminTypeFilter = button.dataset.adminType;
+    $$("[data-admin-type]").forEach((item) => item.classList.toggle("active", item === button));
+    $("#admin-heading").textContent = adminTypeFilter
+      ? `${adminTypeFilter} submissions`
+      : "Submission overview";
+    $("#admin-queue-heading").textContent = adminTypeFilter
+      ? `${adminTypeFilter} submissions`
+      : "All submissions";
+    renderAdminIdeas(1);
+  }),
+);
 
 function addNotification(userId, message) {
   notifications.unshift({
@@ -279,23 +327,20 @@ function addNotification(userId, message) {
 }
 
 function makeCard(idea, mine = false) {
-  const canEdit = mine && idea.authorId === currentUser?.id && idea.status === "Pending";
-  const categoryClass = String(idea.category)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+  const canEdit = mine && idea.authorId === currentUser?.id && idea.status === "New";
   const liked = idea.likedBy.includes(currentUser?.id);
   return `<article class="card">
-    <div class="card-head"><span class="cat cat-${esc(categoryClass)}">${esc(idea.category)}</span>${badge(idea.status)}</div>
+    <div class="card-head"><span class="submission-type type-${esc(idea.type.toLowerCase())}">${esc(idea.type)}</span>${badge(idea.status)}</div>
     <h3>${esc(idea.title)}</h3><p>${esc(idea.description)}</p>
+    <span class="cat">${esc(idea.category)}</span>
     <div class="tags">${idea.tags.map((tag) => `<span>#${esc(tag)}</span>`).join("")}</div>
     ${idea.attachment ? `<p class="card-attachment">${icon("attachment")}<span>${esc(idea.attachment)}</span></p>` : ""}
-    <div class="meta">by <b>${esc(idea.author)}</b> · ${formatDate(idea.createdAt)}</div>
+    <div class="meta"><span class="meta-avatar" aria-hidden="true">${esc(idea.author.charAt(0).toUpperCase())}</span><b>${esc(idea.author)}</b><span>·</span><span>${formatDate(idea.createdAt)}</span></div>
     <div class="card-actions">
-      <button class="like ${liked ? "on" : ""}" type="button" data-like="${idea.id}" aria-label="${liked ? "Unlike" : "Like"} ${esc(idea.title)}" aria-pressed="${liked}">${icon("heart")}<span>${idea.likedBy.length}</span></button>
-      <button type="button" data-view="${idea.id}" aria-label="View ${idea.comments.length} comments on ${esc(idea.title)}">${icon("comment")}<span>${idea.comments.length}</span></button>
+      <button class="like ${liked ? "on" : ""}" type="button" data-like="${idea.id}" aria-label="${liked ? "Unlike" : "Like"} ${esc(idea.title)}" aria-pressed="${liked}">${icon("heart")}<span>${idea.likedBy.length} likes</span></button>
+      <button type="button" data-view="${idea.id}" aria-label="View Submission Details for ${esc(idea.title)}">${icon("comment")}<span>${idea.comments.length} comments</span></button>
       ${canEdit ? `<button class="edit" type="button" data-edit="${idea.id}">${icon("edit")}<span>Edit</span></button><button class="btn ghost sm" type="button" data-delete-idea="${idea.id}">Delete</button>` : ""}
-      ${mine && !canEdit ? `<span class="muted small">Editing locked</span>` : ""}
+      ${mine && !canEdit ? `<button class="more-button" type="button" data-view="${idea.id}">Details <span aria-hidden="true">→</span></button>` : ""}
     </div>
   </article>`;
 }
@@ -305,8 +350,14 @@ function sortIdeas(items, sort) {
   if (sort === "newest") sorted.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   else if (sort === "oldest") sorted.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
   else if (sort === "most_commented")
-    sorted.sort((a, b) => b.comments.length - a.comments.length || b.likedBy.length - a.likedBy.length);
-  else sorted.sort((a, b) => b.likedBy.length - a.likedBy.length || new Date(b.createdAt) - new Date(a.createdAt));
+    sorted.sort(
+      (a, b) => b.comments.length - a.comments.length || b.likedBy.length - a.likedBy.length,
+    );
+  else
+    sorted.sort(
+      (a, b) =>
+        b.likedBy.length - a.likedBy.length || new Date(b.createdAt) - new Date(a.createdAt),
+    );
   return sorted;
 }
 
@@ -329,30 +380,40 @@ function renderPagination(container, pageInfo, onPage) {
   container.innerHTML = `<button class="btn ghost sm" type="button" data-page-number="${pageInfo.page - 1}" ${pageInfo.page <= 1 ? "disabled" : ""}>Previous</button>
     <span class="muted">Page ${pageInfo.page} of ${pageInfo.totalPages} · ${pageInfo.total} results</span>
     <button class="btn ghost sm" type="button" data-page-number="${pageInfo.page + 1}" ${pageInfo.page >= pageInfo.totalPages ? "disabled" : ""}>Next</button>`;
-  container.querySelectorAll("[data-page-number]").forEach((button) =>
-    button.addEventListener("click", () => onPage(Number(button.dataset.pageNumber))),
-  );
+  container
+    .querySelectorAll("[data-page-number]")
+    .forEach((button) =>
+      button.addEventListener("click", () => onPage(Number(button.dataset.pageNumber))),
+    );
 }
 
 function renderFeed(page = 1) {
   feedPage = page;
   const query = $("#feed-search").value.trim().toLowerCase();
   const matches = ideas.filter((idea) => {
-    const text = [idea.title, idea.description, idea.author, idea.category, ...idea.tags]
+    const text = [idea.title, idea.description, idea.author, idea.category, idea.type, ...idea.tags]
       .join(" ")
       .toLowerCase();
     return (
       (!query || text.includes(query)) &&
+      (!feedType || idea.type === feedType) &&
       (!$("#feed-category").value || idea.category === $("#feed-category").value) &&
-      (!$("#feed-tag").value || idea.tags.includes($("#feed-tag").value)) &&
       (!$("#feed-status").value || idea.status === $("#feed-status").value)
     );
   });
+  $("#feed-total").textContent = ideas.length;
+  $("#feed-discussions").textContent = ideas.reduce(
+    (total, item) => total + item.comments.length,
+    0,
+  );
+  $("#feed-resolved").textContent = ideas.filter((item) =>
+    ["Resolved", "Implemented"].includes(item.status),
+  ).length;
   const result = paginate(sortIdeas(matches, $("#feed-sort").value), feedPage);
   feedPage = result.page;
   $("#feed-list").innerHTML =
     result.items.map((idea) => makeCard(idea)).join("") ||
-    `<div class="empty-state">${icon("idea")}<h3>No ideas found just yet</h3><p>Try another search or loosen your filters to discover more.</p></div>`;
+    `<div class="empty-state"><span class="empty-symbol">↗</span><h3>No submissions match those filters</h3><p>Try a different search or category, or start a new conversation with your campus.</p><button class="btn accent" type="button" data-page="submit">Start a submission</button></div>`;
   renderPagination($("#feed-pagination"), result, renderFeed);
   setMessage($("#feed-feedback"));
 }
@@ -362,30 +423,34 @@ function renderMine(page = 1) {
   const mine = ideas
     .filter((idea) => idea.authorId === currentUser.id)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  $("#mine-summary").innerHTML =
+    `<div><b>${mine.length}</b><span>total</span></div><div><b>${mine.filter((item) => ["New", "Under Review"].includes(item.status)).length}</b><span>in progress</span></div><div><b>${mine.filter((item) => ["Resolved", "Implemented"].includes(item.status)).length}</b><span>resolved</span></div>`;
   const result = paginate(mine, minePage);
   minePage = result.page;
   $("#mine-list").innerHTML =
     result.items.map((idea) => makeCard(idea, true)).join("") ||
-    `<div class="empty-state">${icon("idea")}<h3>Your first idea is waiting</h3><p>Share something that could make campus life better.</p><button class="btn primary" type="button" data-page="submit">Share an Idea</button></div>`;
+    `<div class="empty-state"><span class="empty-symbol">↗</span><h3>Your voice belongs here</h3><p>Start by sharing a concern, suggestion, request or idea with your campus community.</p><button class="btn accent" type="button" data-page="submit">Create your first submission</button></div>`;
   renderPagination($("#mine-pagination"), result, renderMine);
 }
 
 function resetForm() {
   $("#idea-form").reset();
   $("#edit-id").value = "";
-  $("#form-title").textContent = "Submit a New Idea";
+  $("#f-cat").value = "Academics";
+  $("#form-title").textContent = "Share with your campus";
   setMessage($("#idea-feedback"));
 }
 
 function startEdit(id) {
   const idea = ideas.find((item) => item.id === id);
-  if (!idea || idea.authorId !== currentUser?.id || idea.status !== "Pending") return;
+  if (!idea || idea.authorId !== currentUser?.id || idea.status !== "New") return;
   $("#edit-id").value = idea.id;
   $("#f-title").value = idea.title;
   $("#f-desc").value = idea.description;
   $("#f-cat").value = idea.category;
   $("#f-tags").value = idea.tags.join(", ");
-  $("#form-title").textContent = "Edit Pending Idea";
+  $(`input[name="submission-type"][value="${idea.type}"]`).checked = true;
+  $("#form-title").textContent = "Edit your submission";
   showPage("submit");
 }
 
@@ -394,36 +459,49 @@ function deleteIdea(id) {
   if (
     !idea ||
     idea.authorId !== currentUser?.id ||
-    idea.status !== "Pending" ||
-    !window.confirm("Delete this pending idea?")
+    idea.status !== "New" ||
+    !window.confirm("Delete this new submission?")
   )
     return;
   ideas = ideas.filter((item) => item.id !== id);
   renderMine();
   renderFeed();
-  setMessage($("#mine-feedback"), "Your idea was deleted.", "success");
+  setMessage($("#mine-feedback"), "Your submission was deleted.", "success");
 }
 
 $("#idea-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const id = Number($("#edit-id").value);
   const editing = ideas.find((idea) => idea.id === id);
-  if (editing && (editing.authorId !== currentUser?.id || editing.status !== "Pending")) {
-    setMessage($("#idea-feedback"), "Only your own pending ideas can be edited.", "error");
+  if (editing && (editing.authorId !== currentUser?.id || editing.status !== "New")) {
+    setMessage($("#idea-feedback"), "Only your own new submissions can be edited.", "error");
     return;
   }
   const title = $("#f-title").value.trim();
   const description = $("#f-desc").value.trim();
+  const type = $('input[name="submission-type"]:checked')?.value;
   const file = $("#f-file").files[0];
-  const tags = [...new Set($("#f-tags").value.split(",").map((tag) => tag.trim()).filter(Boolean))];
-  if (!title || !description) {
-    setMessage($("#idea-feedback"), "Enter an idea title and description.", "error");
+  const tags = [
+    ...new Set(
+      $("#f-tags")
+        .value.split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (!title || !description || !type || !categories.includes($("#f-cat").value)) {
+    setMessage(
+      $("#idea-feedback"),
+      "Choose a submission type and category, then add a title and description.",
+      "error",
+    );
     return;
   }
   if (editing) {
     Object.assign(editing, {
       title,
       description,
+      type,
       category: $("#f-cat").value,
       tags,
       attachment: file?.name || editing.attachment,
@@ -433,20 +511,22 @@ $("#idea-form").addEventListener("submit", (event) => {
       id: ideaId++,
       title,
       description,
+      type,
       authorId: currentUser.id,
       author: currentUser.name,
       category: $("#f-cat").value,
       tags,
-      status: "Pending",
+      status: "New",
       likedBy: [],
       comments: [],
       createdAt: new Date().toISOString(),
       attachment: file?.name || null,
+      adminResponse: "",
     };
     ideas.unshift(idea);
     adminNotifications.unshift({
       id: notificationId++,
-      message: `${currentUser.name} submitted “${title}”.`,
+      message: `${currentUser.name} shared a ${type.toLowerCase()}: “${title}”.`,
       createdAt: idea.createdAt,
     });
   }
@@ -454,7 +534,9 @@ $("#idea-form").addEventListener("submit", (event) => {
   showPage("mine");
   setMessage(
     $("#mine-feedback"),
-    editing ? "Your idea was updated." : "Your idea was submitted for review.",
+    editing
+      ? "Your submission was updated."
+      : "Your submission was shared with the community for review.",
     "success",
   );
 });
@@ -476,16 +558,19 @@ function renderNotifications() {
     mine
       .map(
         (item) => `<li>
-      <span>${esc(item.message)}</span><small>${formatDate(item.createdAt)}</small>
+      <span class="notification-copy"><span class="notification-mark" aria-hidden="true">↗</span><span>${esc(item.message)}</span></span><small>${formatDate(item.createdAt)}</small>
       <button class="btn ghost sm" type="button" data-read="${item.id}" data-is-read="${item.isRead}">${item.isRead ? "Mark unread" : "Mark read"}</button>
     </li>`,
       )
-      .join("") || "<li>No notifications yet.</li>";
+      .join("") ||
+    "<li><span class='muted'>No updates yet. When the college team responds, you’ll find it here.</span></li>";
   updateNotificationCount();
 }
 
 function updateNotificationCount() {
-  const unread = notifications.filter((item) => item.userId === currentUser?.id && !item.isRead).length;
+  const unread = notifications.filter(
+    (item) => item.userId === currentUser?.id && !item.isRead,
+  ).length;
   $("#notif-count").textContent = unread || "";
   $("#notif-count").setAttribute("aria-label", `${unread} unread notifications`);
 }
@@ -503,27 +588,48 @@ function openIdea(id, admin = false) {
   activeIdeaId = id;
   const student = users.find((user) => user.id === idea.authorId);
   const liked = idea.likedBy.includes(currentUser?.id);
-  const categoryClass = idea.category.toLowerCase().replace(/[^a-z0-9]+/g, "-");
   $("#modal-body").innerHTML = `
-    <div class="card-head"><span class="cat cat-${esc(categoryClass)}">${esc(idea.category)}</span>${badge(idea.status)}</div>
-    <h2>${esc(idea.title)}</h2><p>${esc(idea.description)}</p>
+    <div class="card-head"><span class="submission-type type-${esc(idea.type.toLowerCase())}">${esc(idea.type)}</span>${badge(idea.status)}</div>
+    <span class="cat">${esc(idea.category)}</span>
+    <h2 id="modal-heading">${esc(idea.title)}</h2><p>${esc(idea.description)}</p>
     <div class="tags">${idea.tags.map((tag) => `<span>#${esc(tag)}</span>`).join("")}</div>
-    <p class="meta">by <b>${esc(idea.author)}</b> · ${formatDate(idea.createdAt)} · ${idea.likedBy.length} likes</p>
-    <p><b>Attachment:</b> ${idea.attachment ? `<span>${esc(idea.attachment)}</span>` : "<span class='muted'>None</span>"}</p>
+    <p class="meta">Shared by <b>${esc(idea.author)}</b> · ${formatDate(idea.createdAt)} · ${idea.likedBy.length} likes</p>
+    ${idea.attachment ? `<p><b>Attachment:</b> ${esc(idea.attachment)}</p>` : ""}
+    ${idea.adminResponse ? `<section class="admin-response-box"><h3>Response from the college team</h3><p>${esc(idea.adminResponse)}</p></section>` : ""}
     ${
       admin
         ? `<section class="student-details"><h3>Student information</h3><p><b>Name:</b> ${esc(student?.name || idea.author)}</p><p><b>Email:</b> ${esc(student?.email || "")}</p><p><b>Department:</b> ${esc(student?.department || "Not provided")}</p><p><b>Year:</b> ${esc(student?.year || "Not provided")}</p></section>
           <h3>Comments (${idea.comments.length})</h3><ul class="comments">${idea.comments.map((comment) => `<li><b>${esc(comment.author)}:</b> ${esc(comment.text)} <small>${formatDate(comment.createdAt)}</small></li>`).join("") || "<li class='muted'>No comments yet.</li>"}</ul>
-          <label for="modal-status">Update status</label><select id="modal-status" data-modal-status="${idea.id}"><option ${idea.status === "Pending" ? "selected" : ""}>Pending</option><option ${idea.status === "Accepted" ? "selected" : ""}>Accepted</option><option ${idea.status === "Rejected" ? "selected" : ""}>Rejected</option></select>`
+          <label for="modal-status">Manage status</label><select id="modal-status" data-modal-status="${idea.id}">${STATUSES.map((status) => `<option ${idea.status === status ? "selected" : ""}>${status}</option>`).join("")}</select>
+          <form id="admin-response-form" class="admin-response-form"><label for="admin-response-text">${idea.adminResponse ? "Update your response" : "Respond to the student"}</label><textarea id="admin-response-text" maxlength="1500" placeholder="Share an update, next step or decision…" required>${esc(idea.adminResponse || "")}</textarea><button class="btn accent" type="submit">${idea.adminResponse ? "Update response" : "Send response"} <span aria-hidden="true">→</span></button></form>`
         : `<button type="button" class="like ${liked ? "on" : ""}" data-like="${idea.id}" aria-pressed="${liked}">${icon("heart")}<span>${liked ? "Unlike" : "Like"} · ${idea.likedBy.length}</span></button>
           <h3>Comments (${idea.comments.length})</h3>
-          <ul class="comments">${idea.comments.map((comment) => `<li><b>${esc(comment.author)}:</b> ${esc(comment.text)} <small>${formatDate(comment.createdAt)}</small>
+          <ul class="comments">${
+            idea.comments
+              .map(
+                (
+                  comment,
+                ) => `<li><b>${esc(comment.author)}:</b> ${esc(comment.text)} <small>${formatDate(comment.createdAt)}</small>
             ${comment.authorId === currentUser?.id ? `<button class="btn ghost sm" type="button" data-edit-comment="${comment.id}">Edit</button><button class="btn ghost sm" type="button" data-delete-comment="${comment.id}">Delete</button>` : ""}
-          </li>`).join("") || "<li class='muted'>No comments yet.</li>"}</ul>
+          </li>`,
+              )
+              .join("") || "<li class='muted'>No comments yet.</li>"
+          }</ul>
           <form id="comment-form" class="row"><label class="sr-only" for="comment-text">Write a comment</label><input id="comment-text" maxlength="2000" placeholder="Write a comment…" required /><button class="btn primary" type="submit">Post</button></form>`
     }`;
   $("#modal").classList.remove("hidden");
   $("#modal-close").focus();
+}
+
+function renderProfile() {
+  if (currentUser?.role !== "student") return;
+  const mySubmissions = ideas.filter((idea) => idea.authorId === currentUser.id).length;
+  $("#profile-name").textContent = currentUser.name;
+  $("#profile-avatar").textContent = currentUser.name.charAt(0).toUpperCase();
+  $("#profile-email").textContent = currentUser.email;
+  $("#profile-department").textContent = currentUser.department || "Department not provided";
+  $("#profile-year").textContent = currentUser.year || "Not provided";
+  $("#profile-submissions").textContent = mySubmissions;
 }
 
 function closeModal() {
@@ -539,6 +645,30 @@ document.addEventListener("keydown", (event) => {
 });
 
 $("#modal-body").addEventListener("submit", (event) => {
+  if (event.target.id === "admin-response-form") {
+    event.preventDefault();
+    const idea = ideas.find((item) => item.id === activeIdeaId);
+    const response = $("#admin-response-text").value.trim();
+    if (!idea || currentUser?.role !== "admin") return;
+    if (!response) {
+      setMessage($("#admin-feedback"), "Add a response before sending it to the student.", "error");
+      return;
+    }
+    idea.adminResponse = response;
+    addNotification(
+      idea.authorId,
+      `The college team responded to your submission “${idea.title}”.`,
+    );
+    adminNotifications.unshift({
+      id: notificationId++,
+      message: `${currentUser.name} responded to “${idea.title}”.`,
+      createdAt: new Date().toISOString(),
+    });
+    renderDashboard();
+    openIdea(idea.id, true);
+    setMessage($("#admin-feedback"), "Response sent and student notified.", "success");
+    return;
+  }
   if (event.target.id !== "comment-form") return;
   event.preventDefault();
   const idea = ideas.find((item) => item.id === activeIdeaId);
@@ -599,11 +729,20 @@ function filteredAdminIdeas() {
   const query = $("#admin-search").value.trim().toLowerCase();
   const matches = ideas.filter((idea) => {
     const student = users.find((user) => user.id === idea.authorId);
-    const text = [idea.title, idea.description, idea.author, student?.email, idea.category, ...idea.tags]
+    const text = [
+      idea.title,
+      idea.description,
+      idea.author,
+      student?.email,
+      idea.category,
+      idea.type,
+      ...idea.tags,
+    ]
       .join(" ")
       .toLowerCase();
     return (
       (!query || text.includes(query)) &&
+      (!adminTypeFilter || idea.type === adminTypeFilter) &&
       (!$("#admin-category").value || idea.category === $("#admin-category").value) &&
       (!$("#admin-status").value || idea.status === $("#admin-status").value)
     );
@@ -613,23 +752,32 @@ function filteredAdminIdeas() {
 
 function renderDashboard() {
   const counts = {
+    "Total submissions": ideas.length,
+    New: ideas.filter((idea) => idea.status === "New").length,
+    "Under review": ideas.filter((idea) => idea.status === "Under Review").length,
+    Resolved: ideas.filter((idea) => ["Resolved", "Implemented"].includes(idea.status)).length,
     Students: users.filter((user) => user.role === "student").length,
-    "Total Ideas": ideas.length,
-    Pending: ideas.filter((idea) => idea.status === "Pending").length,
-    Accepted: ideas.filter((idea) => idea.status === "Accepted").length,
-    Rejected: ideas.filter((idea) => idea.status === "Rejected").length,
-    "Total Likes": ideas.reduce((total, idea) => total + idea.likedBy.length, 0),
-    "Total Comments": ideas.reduce((total, idea) => total + idea.comments.length, 0),
   };
   $("#stats").innerHTML = Object.entries(counts)
     .map(([label, count]) => {
-      const css = label.toLowerCase().replace("total ", "");
-      return `<div class="stat ${["pending", "accepted", "rejected"].includes(css) ? css : ""}"><span>${esc(label)}</span><b>${count}</b></div>`;
+      const css =
+        label === "Total submissions"
+          ? "total"
+          : label === "Under review"
+            ? "pending"
+            : label.toLowerCase();
+      return `<div class="stat ${css}"><span>${esc(label)}</span><b>${count}</b></div>`;
     })
     .join("");
+  $("#admin-total-badge").textContent = ideas.length;
   $("#admin-notification-list").innerHTML =
-    adminNotifications.slice(0, 8).map((item) => `<li><span>${esc(item.message)}</span><small>${formatDate(item.createdAt)}</small></li>`).join("") ||
-    "<li>No recent activity.</li>";
+    adminNotifications
+      .slice(0, 8)
+      .map(
+        (item) =>
+          `<li><span>${esc(item.message)}</span><small>${formatDate(item.createdAt)}</small></li>`,
+      )
+      .join("") || "<li>No recent activity.</li>";
 }
 
 function renderAdminIdeas(page = 1) {
@@ -637,32 +785,43 @@ function renderAdminIdeas(page = 1) {
   const result = paginate(filteredAdminIdeas(), adminPage);
   adminPage = result.page;
   $("#admin-table").innerHTML =
-    result.items.map((idea) => `<tr>
-      <td><b>${esc(idea.title)}</b></td><td>${esc(idea.author)}</td><td>${esc(idea.category)}</td>
-      <td>${idea.likedBy.length} likes</td><td>${idea.comments.length} comments</td><td>${formatDate(idea.createdAt)}</td><td>${badge(idea.status)}</td>
-      <td class="row"><button class="btn ghost sm" type="button" data-admin-view="${idea.id}">View</button>
-      <select aria-label="Update status for ${esc(idea.title)}" data-status-id="${idea.id}"><option ${idea.status === "Pending" ? "selected" : ""}>Pending</option><option ${idea.status === "Accepted" ? "selected" : ""}>Accepted</option><option ${idea.status === "Rejected" ? "selected" : ""}>Rejected</option></select></td>
-    </tr>`).join("") || `<tr><td colspan="8" class="muted">No ideas match.</td></tr>`;
-  $("#admin-table").querySelectorAll("[data-status-id]").forEach((select) =>
-    select.addEventListener("change", () => updateIdeaStatus(Number(select.dataset.statusId), select.value)),
-  );
+    result.items
+      .map(
+        (idea) => `<tr>
+      <td class="submission-cell"><button type="button" data-admin-view="${idea.id}">${esc(idea.title)}</button><small>${esc(idea.type)}</small></td>
+      <td class="student-cell">${esc(idea.author)}<small>${esc(users.find((user) => user.id === idea.authorId)?.department || "Student")}</small></td>
+      <td>${esc(idea.category)}</td>
+      <td>${idea.likedBy.length} likes · ${idea.comments.length} comments</td>
+      <td>${formatDate(idea.createdAt)}</td><td>${badge(idea.status)}</td>
+      <td><select aria-label="Update status for ${esc(idea.title)}" data-status-id="${idea.id}">${STATUSES.map((status) => `<option ${idea.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></td>
+    </tr>`,
+      )
+      .join("") ||
+    `<tr><td colspan="7" class="muted">No submissions match those filters.</td></tr>`;
+  $("#admin-table")
+    .querySelectorAll("[data-status-id]")
+    .forEach((select) =>
+      select.addEventListener("change", () =>
+        updateIdeaStatus(Number(select.dataset.statusId), select.value),
+      ),
+    );
   renderPagination($("#admin-pagination"), result, renderAdminIdeas);
 }
 
 function updateIdeaStatus(id, status) {
-  if (currentUser?.role !== "admin" || !["Pending", "Accepted", "Rejected"].includes(status)) return;
+  if (currentUser?.role !== "admin" || !STATUSES.includes(status)) return;
   const idea = ideas.find((item) => item.id === id);
   if (!idea || idea.status === status) return;
   idea.status = status;
-  addNotification(idea.authorId, `Your idea “${idea.title}” was ${status.toLowerCase()}.`);
+  addNotification(idea.authorId, `Your submission “${idea.title}” is now ${status.toLowerCase()}.`);
   adminNotifications.unshift({
     id: notificationId++,
-    message: `${currentUser.name} marked “${idea.title}” ${status.toLowerCase()}.`,
+    message: `${currentUser.name} moved “${idea.title}” to ${status.toLowerCase()}.`,
     createdAt: new Date().toISOString(),
   });
   renderDashboard();
   renderAdminIdeas(adminPage);
-  setMessage($("#admin-feedback"), `Idea marked ${status.toLowerCase()}.`, "success");
+  setMessage($("#admin-feedback"), `Submission moved to ${status.toLowerCase()}.`, "success");
   if (!$("#modal").classList.contains("hidden") && activeIdeaId === id) openIdea(id, true);
 }
 
@@ -680,7 +839,7 @@ $("#modal-body").addEventListener("change", (event) => {
     }, 200);
   }),
 );
-["#feed-category", "#feed-tag", "#feed-status", "#feed-sort"].forEach((selector) =>
+["#feed-category", "#feed-status", "#feed-sort"].forEach((selector) =>
   $(selector).addEventListener("change", () => renderFeed()),
 );
 ["#admin-category", "#admin-status", "#admin-sort"].forEach((selector) =>

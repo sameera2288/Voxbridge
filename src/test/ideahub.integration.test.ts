@@ -14,14 +14,13 @@ function mountApp() {
   window.alert = vi.fn();
   window.requestAnimationFrame = (callback) => window.setTimeout(callback, 0);
   new Function("window", dataScript)(window);
-  new Function(
-    "window",
-    "document",
-    "localStorage",
-    "FormData",
-    "URLSearchParams",
-    appScript,
-  )(window, document, window.localStorage, window.FormData, window.URLSearchParams);
+  new Function("window", "document", "localStorage", "FormData", "URLSearchParams", appScript)(
+    window,
+    document,
+    window.localStorage,
+    window.FormData,
+    window.URLSearchParams,
+  );
 }
 
 function submit(element: HTMLFormElement) {
@@ -41,16 +40,20 @@ function loginAdmin() {
   submit(document.querySelector("#admin-auth-form") as HTMLFormElement);
 }
 
-describe("IDEAHUB browser demo", () => {
+describe("VOXBRIDGE browser demo", () => {
   beforeEach(() => {
     localStorage.clear();
     mountApp();
   });
 
-  it("supports student ideas, comments, likes, editing, deletion, and notifications", () => {
+  it("supports student submissions, comments, likes, editing, deletion, and notifications", () => {
     loginStudent();
     expect(document.querySelector("#student-view")?.classList.contains("hidden")).toBe(false);
     expect(document.querySelector("#feed-list")?.textContent).toContain("Campus Garden Network");
+    (document.querySelector('[data-page="profile"]') as HTMLButtonElement).click();
+    expect(document.querySelector("#profile-name")?.textContent).toBe("Jordan Lee");
+    expect(document.querySelector("#profile-email")?.textContent).toBe("student@gmail.com");
+    (document.querySelector('[data-page="feed"]') as HTMLButtonElement).click();
 
     (document.querySelector('[data-like="1"]') as HTMLButtonElement).click();
     expect(document.querySelector('[data-like="1"]')?.textContent).toContain("19");
@@ -67,21 +70,30 @@ describe("IDEAHUB browser demo", () => {
 
     (document.querySelector("#modal-close") as HTMLButtonElement).click();
     (document.querySelector('[data-page="submit"]') as HTMLButtonElement).click();
-    (document.querySelector("#f-title") as HTMLInputElement).value = "Student Demo Idea";
-    (document.querySelector("#f-desc") as HTMLTextAreaElement).value = "A new idea submitted in the browser demo.";
-    (document.querySelector("#f-cat") as HTMLSelectElement).value = "Technology";
+    (
+      document.querySelector('input[name="submission-type"][value="Complaint"]') as HTMLInputElement
+    ).click();
+    (document.querySelector("#f-title") as HTMLInputElement).value = "Student Demo Concern";
+    (document.querySelector("#f-desc") as HTMLTextAreaElement).value =
+      "A new concern submitted in the browser demo.";
+    (document.querySelector("#f-cat") as HTMLSelectElement).value = "Campus Facilities";
     (document.querySelector("#f-tags") as HTMLInputElement).value = "demo, campus";
     submit(document.querySelector("#idea-form") as HTMLFormElement);
-    expect(document.querySelector("#mine-list")?.textContent).toContain("Student Demo Idea");
-    expect(document.querySelector("#mine-feedback")?.textContent).toContain("submitted for review");
+    expect(document.querySelector("#mine-list")?.textContent).toContain("Student Demo Concern");
+    expect(document.querySelector("#mine-list")?.textContent).toContain("Complaint");
+    expect(document.querySelector("#mine-feedback")?.textContent).toContain(
+      "shared with the community",
+    );
 
-    (document.querySelector('[data-edit]') as HTMLButtonElement).click();
-    (document.querySelector("#f-title") as HTMLInputElement).value = "Updated Student Idea";
+    (document.querySelector("[data-edit]") as HTMLButtonElement).click();
+    (document.querySelector("#f-title") as HTMLInputElement).value = "Updated Student Concern";
     submit(document.querySelector("#idea-form") as HTMLFormElement);
-    expect(document.querySelector("#mine-list")?.textContent).toContain("Updated Student Idea");
+    expect(document.querySelector("#mine-list")?.textContent).toContain("Updated Student Concern");
 
-    (document.querySelector('[data-delete-idea]') as HTMLButtonElement).click();
-    expect(document.querySelector("#mine-list")?.textContent).not.toContain("Updated Student Idea");
+    (document.querySelector("[data-delete-idea]") as HTMLButtonElement).click();
+    expect(document.querySelector("#mine-list")?.textContent).not.toContain(
+      "Updated Student Concern",
+    );
 
     (document.querySelector('[data-page="notifs"]') as HTMLButtonElement).click();
     const notification = document.querySelector("[data-read]") as HTMLButtonElement;
@@ -106,39 +118,58 @@ describe("IDEAHUB browser demo", () => {
     expect(document.querySelector("#student-view")?.classList.contains("hidden")).toBe(true);
   });
 
-  it("filters and paginates ideas and sorts by most liked by default", async () => {
+  it("filters and paginates submissions and sorts by most liked by default", async () => {
     loginStudent();
-    expect(document.querySelector("#feed-list article h3")?.textContent).toBe("Campus Garden Network");
+    expect(document.querySelector("#feed-list article h3")?.textContent).toBe(
+      "Campus Garden Network",
+    );
     expect(document.querySelector("#feed-pagination")?.textContent).toContain("Page 1 of 2");
-    (document.querySelector("#feed-pagination [data-page-number='2']") as HTMLButtonElement).click();
+    (
+      document.querySelector("#feed-pagination [data-page-number='2']") as HTMLButtonElement
+    ).click();
     expect(document.querySelector("#feed-pagination")?.textContent).toContain("Page 2 of 2");
 
     const category = document.querySelector("#feed-category") as HTMLSelectElement;
-    category.value = "Sustainability";
+    category.value = "Campus Facilities";
     category.dispatchEvent(new Event("change"));
-    const tag = document.querySelector("#feed-tag") as HTMLSelectElement;
-    tag.value = "green";
-    tag.dispatchEvent(new Event("change"));
     const status = document.querySelector("#feed-status") as HTMLSelectElement;
-    status.value = "Accepted";
+    status.value = "Implemented";
     status.dispatchEvent(new Event("change"));
     expect(document.querySelector("#feed-list")?.textContent).toContain("Campus Garden Network");
-    expect(document.querySelector("#feed-list")?.textContent).not.toContain("Late-Night Study Shuttle");
+    expect(document.querySelector("#feed-list")?.textContent).not.toContain(
+      "Late-Night Study Shuttle",
+    );
+
+    category.value = "";
+    category.dispatchEvent(new Event("change"));
+    status.value = "";
+    status.dispatchEvent(new Event("change"));
+    (document.querySelector('[data-feed-type="Suggestion"]') as HTMLButtonElement).click();
+    expect(document.querySelector("#feed-list")?.textContent).toContain("Peer Tutoring Match");
+    (document.querySelector('[data-feed-type=""]') as HTMLButtonElement).click();
 
     const search = document.querySelector("#feed-search") as HTMLInputElement;
     search.value = "Refill Station";
     search.dispatchEvent(new Event("input"));
     await new Promise((resolveTimer) => setTimeout(resolveTimer, 250));
     expect(document.querySelector("#feed-list")?.textContent).toContain("Refill Station Map");
-    expect(document.querySelector("#feed-list")?.textContent).not.toContain("Campus Garden Network");
+    expect(document.querySelector("#feed-list")?.textContent).not.toContain(
+      "Campus Garden Network",
+    );
   });
 
   it("opens admin dashboard, updates status and reflects it on the student dashboard", async () => {
     loginAdmin();
     expect(document.querySelector("#admin-view")?.classList.contains("hidden")).toBe(false);
-    expect(document.querySelector("#stats")?.textContent).toContain("Total Ideas");
+    expect(document.querySelector("#stats")?.textContent).toContain("Total submissions");
     expect(document.querySelector("#admin-table")?.textContent).toContain("Jordan Lee");
-    expect(document.querySelector("#admin-notification-list")?.textContent).toContain("dashboard");
+    expect(document.querySelector("#admin-notification-list")?.textContent).toContain("Portal");
+    (document.querySelector('[data-admin-type="Complaint"]') as HTMLButtonElement).click();
+    expect(document.querySelector("#admin-table")?.textContent).toContain("Accessible Route Notes");
+    expect(document.querySelector("#admin-table")?.textContent).not.toContain(
+      "Late-Night Study Shuttle",
+    );
+    (document.querySelector('[data-admin-type=""]') as HTMLButtonElement).click();
 
     (document.querySelector('[data-admin-view="2"]') as HTMLButtonElement).click();
     expect(document.querySelector("#modal-body")?.textContent).toContain("student@gmail.com");
@@ -152,17 +183,26 @@ describe("IDEAHUB browser demo", () => {
 
     await new Promise((resolveTimer) => setTimeout(resolveTimer, 250));
     const filteredReview = document.querySelector('[data-status-id="2"]') as HTMLSelectElement;
-    filteredReview.value = "Accepted";
+    filteredReview.value = "Implemented";
     filteredReview.dispatchEvent(new Event("change"));
-    expect(document.querySelector("#admin-feedback")?.textContent).toContain("accepted");
-    expect(document.querySelector("#stats")?.textContent).toContain("Accepted");
+    expect(document.querySelector("#admin-feedback")?.textContent).toContain("implemented");
+    expect(document.querySelector("#stats")?.textContent).toContain("Resolved");
+    (document.querySelector('[data-admin-view="2"]') as HTMLButtonElement).click();
+    (document.querySelector("#admin-response-text") as HTMLTextAreaElement).value =
+      "The evening shuttle route is being added to the transport review.";
+    submit(document.querySelector("#admin-response-form") as HTMLFormElement);
+    expect(document.querySelector("#admin-response-text")?.value).toContain("transport review");
+    (document.querySelector("#modal-close") as HTMLButtonElement).click();
 
     (document.querySelector("#admin-logout") as HTMLButtonElement).click();
     loginStudent();
     const updatedIdea = document.querySelector('[data-view="2"]')?.closest(".card");
-    expect(updatedIdea?.textContent).toContain("Accepted");
+    expect(updatedIdea?.textContent).toContain("Implemented");
     (document.querySelector('[data-page="notifs"]') as HTMLButtonElement).click();
-    expect(document.querySelector("#notif-list")?.textContent).toContain("was accepted");
+    expect(document.querySelector("#notif-list")?.textContent).toContain("now implemented");
+    (document.querySelector('[data-page="feed"]') as HTMLButtonElement).click();
+    (document.querySelector('[data-view="2"]') as HTMLButtonElement).click();
+    expect(document.querySelector("#modal-body")?.textContent).toContain("transport review");
   });
 
   it("keeps the admin dashboard inaccessible to student credentials", () => {
