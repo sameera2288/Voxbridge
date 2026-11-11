@@ -10,17 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-.output
-.vinxi
-.tanstack/**
-.nitro
 *.local
-backend/.env
-backend/uploads/
-
-# Wrangler / Cloudflare
-.wrangler/
-.dev.vars
+__pycache__/
+*.pyc
 
 # Editor directories and files
 .vscode/*

@@ -48,14 +48,13 @@
           <button class="btn ghost auth-switch" type="button" id="back-to-student-login">Back to Student Login</button>
         </section>
       </div>
+      <p class="muted small demo-credentials">Demo only — these client-side credentials are not secure and data resets on reload.<br />Student: student@gmail.com / student123<br />Admin: admin@gmail.com / admin123</p>
       <p id="auth-feedback" class="form-feedback auth-feedback hidden" role="status" aria-live="polite"></p>
-      <button class="btn ghost" type="button" id="dev-home">Go to homepage</button>
     </div>
   </section>
 
   <!-- STUDENT -->
   <section id="student-view" class="view hidden">
-    <p id="preview-notice" class="form-feedback hidden" role="status" aria-live="polite"></p>
     <header class="topbar student-topbar">
       <h1 class="logo"><span class="logo-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3.5 28.5 16 16 28.5 3.5 16 16 3.5Z" /><path d="M16 10v12M10 16h12" /></svg></span>IDEA<span>HUB</span></h1>
       <nav class="student-nav" aria-label="Student dashboard">
@@ -146,6 +145,10 @@
     <main class="admin-main">
       <h2>Dashboard</h2>
       <div class="stats" id="stats"></div>
+      <section class="panel activity">
+        <h3>Recent activity</h3>
+        <ul id="admin-notification-list" class="notif-list"></ul>
+      </section>
       <div class="toolbar">
         <input id="admin-search" placeholder="Search ideas…" />
         <select id="admin-category"></select>
@@ -174,7 +177,7 @@
     </div>
   </div>
 
-  <script src="data.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="data.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

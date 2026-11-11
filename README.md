@@ -1,24 +1,30 @@
-# Pixel-Perfect Screenshot
+# IDEAHUB
 
-Implement exactly the screenshot and nothing else
+IDEAHUB is a frontend-only student ideas demo built with HTML, CSS, and vanilla JavaScript. Demo accounts, ideas, likes, comments, and notifications are held in browser memory; they reset when the page is reloaded and are not shared across browsers.
 
-This project was built with [Lovable](https://lovable.dev).
+## Run locally
 
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/c86c9cb7-abed-4723-98b2-c68a0f9bfd84).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Requires Node.js and npm. No Python, Flask, MySQL, or backend service is used.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+npm install
 npm run dev
 ```
+
+Open the local URL printed by Vite. Build and preview the static site with:
+
+```sh
+npm run build
+npm run preview
+```
+
+Run the frontend tests with `npm test`.
+
+## Demo logins
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Student | `student@gmail.com` | `student123` |
+| Admin | `admin@gmail.com` | `admin123` |
+
+These are public, client-side demo credentials, not secure authentication. Student registration creates an in-memory demo account. Admin-only screens are available only after choosing Admin Login and using the admin demo account.

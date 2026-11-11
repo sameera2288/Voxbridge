@@ -1,1 +1,0 @@
-"""IDEAHUB backend package."""
