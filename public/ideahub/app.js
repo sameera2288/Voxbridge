@@ -116,8 +116,10 @@ function setAuthMode(mode) {
     tab.setAttribute("aria-pressed", String(active));
   });
   $("#reg-name").classList.toggle("hidden", mode !== "register");
+  $("#reg-name-field").classList.toggle("hidden", mode !== "register");
   $("#reg-name").required = mode === "register";
   $("#auth-confirm").classList.toggle("hidden", mode !== "register");
+  $("#auth-confirm-field").classList.toggle("hidden", mode !== "register");
   $("#auth-confirm").required = mode === "register";
   $("#auth-password").autocomplete = mode === "login" ? "current-password" : "new-password";
   $("#student-auth-heading").textContent =

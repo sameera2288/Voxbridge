@@ -26,12 +26,18 @@
           </div>
           <div class="story-copy">
             <span class="eyebrow">YOUR CAMPUS. YOUR VOICE.</span>
-            <h1>Better campus life starts with <em>being heard.</em></h1>
-            <p>A direct line between students and the people who can make change happen.</p>
-            <div class="story-proof">
-              <span class="proof-icon" aria-hidden="true">↗</span
-              ><span><b>One community</b><br />Many voices. Real progress.</span>
+            <h1><span>Share an idea.</span><span>Start a change.</span></h1>
+            <p>VOXBRIDGE gives every student a clear path from concern to campus action.</p>
+            <div class="story-actions" aria-label="VOXBRIDGE capabilities">
+              <span><b>01</b> Share ideas</span>
+              <span><b>02</b> Raise concerns</span>
+              <span><b>03</b> Track progress</span>
             </div>
+          </div>
+          <div class="story-index" aria-hidden="true">
+            <span>STUDENT VOICES</span>
+            <i></i>
+            <b>01</b>
           </div>
           <p class="story-foot">Connecting Voices. Creating Change.</p>
         </aside>
@@ -41,8 +47,8 @@
               <span class="brand-mark" aria-hidden="true">V</span><span>VOXBRIDGE</span>
             </div>
             <span class="eyebrow">WELCOME TO YOUR COMMUNITY</span>
-            <h2>Make your voice count.</h2>
-            <p class="auth-subtitle">Sign in to share, follow and shape what happens on campus.</p>
+            <h2>Welcome back.</h2>
+            <p class="auth-subtitle">Sign in and join the conversation on campus.</p>
             <div class="auth-panels">
               <section
                 id="student-auth-panel"
@@ -50,53 +56,44 @@
                 data-auth-panel="student"
                 aria-labelledby="student-auth-heading"
               >
-                <h3 id="student-auth-heading">Student Portal</h3>
+                <h3 id="student-auth-heading">Student Login</h3>
                 <div class="tabs" aria-label="Student account options">
                   <button class="tab active" type="button" data-auth="login" aria-pressed="true">
-                    Sign in
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-5 9 5-9 5-9-5Z"/><path d="M7 12v4c2.8 2.2 7.2 2.2 10 0v-4"/></svg>
+                    Sign In
                   </button>
                   <button class="tab" type="button" data-auth="register" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 20c.6-4 2.6-6 6-6s5.4 2 6 6M18 8v6M15 11h6"/></svg>
                     Create account
                   </button>
                 </div>
                 <form id="auth-form">
                   <label class="sr-only" for="reg-name">Full name</label>
-                  <input
-                    id="reg-name"
-                    class="hidden"
-                    placeholder="Your full name"
-                    autocomplete="name"
-                  />
+                  <span class="auth-field hidden" id="reg-name-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20c.6-4.2 3-6 7-6s6.4 1.8 7 6"/></svg>
+                    <input id="reg-name" placeholder="Your full name" autocomplete="name" />
+                  </span>
                   <label class="sr-only" for="auth-confirm">Confirm password</label>
-                  <input
-                    id="auth-confirm"
-                    class="hidden"
-                    type="password"
-                    placeholder="Confirm password"
-                    autocomplete="new-password"
-                  />
+                  <span class="auth-field hidden" id="auth-confirm-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                    <input id="auth-confirm" type="password" placeholder="Confirm password" autocomplete="new-password" />
+                  </span>
                   <label class="sr-only" for="auth-email">Student email</label>
-                  <input
-                    id="auth-email"
-                    type="email"
-                    placeholder="College email address"
-                    autocomplete="email"
-                    required
-                  />
+                  <span class="auth-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>
+                    <input id="auth-email" type="email" placeholder="College email address" autocomplete="email" required />
+                  </span>
                   <label class="sr-only" for="auth-password">Password</label>
-                  <input
-                    id="auth-password"
-                    type="password"
-                    placeholder="Password"
-                    autocomplete="current-password"
-                    required
-                  />
+                  <span class="auth-field">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+                    <input id="auth-password" type="password" placeholder="Password" autocomplete="current-password" required />
+                  </span>
                   <button class="btn primary full" type="submit" id="auth-submit">
-                    Sign in to Student Portal <span aria-hidden="true">→</span>
+                    Login <span aria-hidden="true">→</span>
                   </button>
                 </form>
                 <button class="auth-admin-link" type="button" id="login-as-admin">
-                  Administrator? <b>Enter the Admin Portal</b> <span aria-hidden="true">→</span>
+                  Administrator? <b>Enter the Admin Portal</b> <span aria-hidden="true">↗</span>
                 </button>
               </section>
               <section
