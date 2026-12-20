@@ -2511,223 +2511,223 @@ td select {
   --muted: #5f6f7c;
 }
 body {
-  font-size: 16px;
+  font-size: 17px;
 }
 input,
 select,
 textarea {
-  font-size: 15px;
+  font-size: 16px;
 }
 .btn {
-  font-size: 14px;
+  font-size: 15px;
 }
 .btn.sm {
-  font-size: 12px;
+  font-size: 13px;
 }
 .eyebrow {
-  font-size: 11px;
+  font-size: 12px;
 }
 .small {
-  font-size: 13px;
+  font-size: 14px;
 }
 .auth-subtitle,
 .story-copy > p {
-  font-size: 15px;
+  font-size: 16px;
 }
 .story-proof {
-  font-size: 13px;
+  font-size: 14px;
 }
 .story-proof b,
 .auth-panel h3 {
-  font-size: 15px;
+  font-size: 16px;
 }
 .story-foot,
 .demo-note {
-  font-size: 12px;
+  font-size: 13px;
 }
 .tab,
 .auth-admin-link {
-  font-size: 13px;
+  font-size: 14px;
 }
 .demo-label {
-  font-size: 11px;
+  font-size: 12px;
 }
 .demo-accounts > p {
-  font-size: 13px;
+  font-size: 14px;
 }
 .demo-accounts small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .portal-label,
 .sidebar-portal,
 .today-label {
-  font-size: 10px;
+  font-size: 11px;
 }
 .nav-btn {
-  font-size: 13px;
-}
-.top-user-name {
-  font-size: 12px;
-}
-.welcome-copy p {
   font-size: 14px;
 }
-.welcome-stat {
+.top-user-name {
   font-size: 13px;
 }
+.welcome-copy p {
+  font-size: 15px;
+}
+.welcome-stat {
+  font-size: 14px;
+}
 .welcome-bottom {
-  font-size: 10px;
+  font-size: 11px;
 }
 .summary-copy p,
 .summary-metrics span,
 .section-heading > p,
 .activity-description {
-  font-size: 12px;
+  font-size: 13px;
 }
 .summary-copy h2,
 .section-heading h2 {
-  font-size: 19px;
+  font-size: 20px;
 }
 .summary-metrics b {
-  font-size: 23px;
+  font-size: 24px;
 }
 .type-chip {
-  font-size: 13px;
+  font-size: 14px;
 }
 .toolbar select,
 .search-field input,
 .admin-toolbar input {
-  font-size: 13px;
+  font-size: 14px;
 }
 .submission-type {
-  font-size: 11px;
+  font-size: 12px;
 }
 .cat,
 .badge {
-  font-size: 11px;
+  font-size: 12px;
 }
 .card h3 {
-  font-size: 17px;
+  font-size: 18px;
 }
 .card > p {
-  font-size: 13px;
+  font-size: 14px;
 }
 .card .meta {
-  font-size: 12px;
+  font-size: 13px;
 }
 .tags span,
 .card-actions button,
 .like {
-  font-size: 11px;
+  font-size: 12px;
 }
 .empty-state h3 {
-  font-size: 17px;
+  font-size: 18px;
 }
 .empty-state p,
 .form label,
 .type-select-field legend,
 .profile-details dd {
-  font-size: 13px;
+  font-size: 14px;
 }
 .field-hint {
-  font-size: 12px;
-}
-.type-option b {
   font-size: 13px;
 }
+.type-option b {
+  font-size: 14px;
+}
 .type-option small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .my-summary span,
 .notif-list li {
-  font-size: 12px;
+  font-size: 13px;
 }
 .notif-list li small,
 .profile-details dt {
-  font-size: 11px;
-}
-.notification-aside p {
   font-size: 12px;
 }
-.profile-banner p {
+.notification-aside p {
   font-size: 13px;
 }
+.profile-banner p {
+  font-size: 14px;
+}
 .student-footer {
-  font-size: 11px;
+  font-size: 12px;
 }
 .sidebar-section {
-  font-size: 9px;
+  font-size: 10px;
 }
 .side-link,
 .admin-profile b,
 .sidebar-logout {
-  font-size: 12px;
+  font-size: 13px;
 }
 .admin-profile small,
 .queue-caption {
-  font-size: 10px;
-}
-.admin-header > div:first-child > p {
-  font-size: 13px;
-}
-.stat span {
   font-size: 11px;
 }
+.admin-header > div:first-child > p {
+  font-size: 14px;
+}
+.stat span {
+  font-size: 12px;
+}
 .stat b {
-  font-size: 25px;
+  font-size: 26px;
 }
 .queue-heading h2,
 .activity-heading h2 {
-  font-size: 18px;
+  font-size: 19px;
 }
 table {
-  font-size: 12px;
+  font-size: 13px;
 }
 th {
-  font-size: 10px;
+  font-size: 11px;
 }
 .submission-cell button,
 .submission-cell small,
 .student-cell small,
 td select {
-  font-size: 11px;
-}
-.admin-activity .notif-list li {
   font-size: 12px;
 }
+.admin-activity .notif-list li {
+  font-size: 13px;
+}
 .admin-activity .notif-list li small {
-  font-size: 10px;
+  font-size: 11px;
 }
 .admin-footer {
-  font-size: 10px;
+  font-size: 11px;
 }
 #modal-body > p,
 .comments li,
 .admin-response-box > p,
 .admin-response-form label {
-  font-size: 13px;
+  font-size: 14px;
 }
 .comments small,
 .student-details p {
-  font-size: 11px !important;
+  font-size: 12px !important;
 }
 
 @media (max-width: 760px) {
   .side-link {
-    font-size: 10px;
+    font-size: 11px;
   }
 }
 @media (max-width: 520px) {
   .nav-btn {
-    font-size: 11px;
+    font-size: 12px;
   }
   .side-link {
-    font-size: 10px;
+    font-size: 11px;
   }
   .welcome-copy p {
-    font-size: 13px;
+    font-size: 14px;
   }
   .student-footer {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
